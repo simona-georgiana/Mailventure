@@ -28,6 +28,7 @@ import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.design.StampBadge
 import com.mailventure.app.design.TagChip
 import com.mailventure.app.model.Letter
+import com.mailventure.app.model.LetterBox
 import com.mailventure.app.util.formatEta
 import com.mailventure.app.util.formatProgress
 
@@ -70,6 +71,8 @@ fun LetterCard(
 ) {
     val delivered = letter.isDeliveredAt(nowEpochMillis)
     val progress = letter.progressAt(nowEpochMillis)
+    val inbox = letter.box == LetterBox.INBOX
+    val counterpart = if (inbox) letter.senderName else letter.recipientName
 
     Postcard(
         onClick = onClick,
@@ -78,12 +81,16 @@ fun LetterCard(
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 SectionLabel(
-                    text = if (delivered) "Delivered" else "Travelling",
+                    text = when {
+                        !delivered -> if (inbox) "Incoming" else "Travelling"
+                        inbox && !letter.contentAvailable -> "Sealed"
+                        else -> "Delivered"
+                    },
                     color = if (delivered) MvColors.Sage else MvColors.Terracotta,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "To ${letter.recipientName}",
+                    text = if (inbox) "From $counterpart" else "To $counterpart",
                     style = MaterialTheme.typography.titleLarge,
                     color = MvColors.Ink,
                 )

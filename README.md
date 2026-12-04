@@ -18,37 +18,53 @@ Multiplatform codebase.
 | **Android** | ✅ Built and run | `:androidApp:assembleDebug` succeeds; verified on an emulator |
 | **Desktop (JVM)** | ✅ Built and run | `:desktopApp:run` launches the app window |
 | **iOS** | ⚠️ Target present, not yet run | The shared iOS framework compiles (`:shared:compileKotlinIosSimulatorArm64`), but this machine has no Xcode, so the iOS app has not been built or launched here |
+| **Backend** | ⚠️ Implemented, pending live project | Schema, RLS and the client are in place; a free Supabase project must be connected before cross-device delivery can be tested |
 
 Honesty matters more than a badge: iOS is a real, configured target in the
 project, but it is **not claimed as verified** until it has actually been built
-and run in Xcode on a Mac.
+and run in Xcode on a Mac. Likewise, the delivery layer is implemented and
+compiles on every target, but it has not been exercised against a live Supabase
+project from this machine because no project credentials were available.
 
 ### Current milestone
 
-Milestone 1 is complete: visual identity, navigation, the letter-composition
-flow, the world map and the full journey experience. Data is currently held in
-memory and seeded with sample journeys, so the experience can be explored
-offline.
+Milestone 1 (visual identity, navigation, composition flow, world map and the
+full journey experience) is complete.
 
-The next milestone adds real accounts and real delivery between two users on
-separate devices, with the letter content locked on the server until arrival.
-See [Roadmap](#roadmap).
+Milestone 2 is implemented in code: email and password accounts, public handles,
+letters stored in Postgres, server-computed journey timestamps, and letter
+contents that the recipient can only read after arrival. The app runs in a
+clearly labelled offline demo mode until a free Supabase project is connected.
+Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) to enable real delivery.
 
 ---
 
 ## Features
 
+- **Real accounts** — email and password sign-up/sign-in against a free
+  Supabase project, with the session restored on the next launch. Email
+  confirmation is disabled, so no confirmation email is sent.
+- **Public travelling identity** — each user chooses a unique handle and display
+  name. Email addresses are never shown to other users.
+- **Recipient discovery** — search other travellers by handle while composing a
+  letter. A letter can only be sent to a registered user.
 - **Compose letter flow** — recipient, message, origin and destination cities,
   transport (walking, bicycle, train, boat, airplane), messenger personality and
   adventure level.
+- **Server-authoritative journeys** — the backend computes the start and end of
+  each journey from the seeded city coordinates, so two devices always agree and
+  a modified client cannot shorten a trip.
+- **Sealed until arrival** — letter contents live in a separate table. The
+  sender can always read them; the recipient only when `now() >= journey_end`,
+  enforced by Postgres Row Level Security rather than the client.
 - **Real-time journey** — progress, remaining time and messenger position are
   derived from wall-clock timestamps, so a journey keeps moving while the app is
   closed.
+- **Inbox and outbox** — received and sent letters are separated, each showing
+  travelling and delivered states.
 - **Hand-drawn world map** — 38 cities, stylised coastlines, a moving route and
   gesture zoom on the journey screen.
-- **Inbox-style letter list** — travelling and delivered letters, with progress
-  and arrival estimates.
-- **Profile** — travel statistics, preferences and an about dialog.
+- **Profile** — travel statistics, preferences, account details and sign-out.
 - **Shared UI** — the same Compose Multiplatform screens run on Android, iOS and
   Desktop.
 
@@ -61,7 +77,9 @@ See [Roadmap](#roadmap).
 - Gradle 9.9.3, Android Gradle Plugin 9.3.1
 - Android: compileSdk 37.1, minSdk 26, targetSdk 37
 - JVM target 11 for the shared Android code, 17 for the Desktop app
-- `kotlinx-coroutines`
+- `kotlinx-coroutines`, `kotlinx-datetime`, `kotlinx-serialization-json`
+- Ktor 3.6.2 client (OkHttp on Android, Darwin on iOS, CIO on Desktop)
+- Supabase Free (Postgres, Auth, Row Level Security) — no card, no billing
 - `kotlin-test` for shared tests
 
 No paid services, subscriptions or billing are used by the project.
@@ -77,13 +95,17 @@ Mailventure/
 ├── iosApp/              iOS application entry point (SwiftUI + shared framework)
 ├── shared/              Shared Compose Multiplatform code
 │   └── src/
-│       ├── commonMain/  UI, models, journey maths, formatting
-│       ├── androidMain/ Android actuals (time, platform, back handling)
+│       ├── commonMain/  UI, models, journey maths, networking, auth
+│       ├── androidMain/ Android actuals (HTTP engine, session store, back handling)
 │       ├── iosMain/     iOS actuals
 │       ├── desktopMain/ Desktop actuals
 │       ├── commonTest/  Shared unit tests
 │       ├── androidHostTest/
 │       └── iosTest/
+├── supabase/
+│   └── migrations/      Postgres schema, RLS policies and RPCs
+├── docs/
+│   └── SUPABASE_SETUP.md
 ├── gradle/libs.versions.toml
 ├── LICENSE              MIT
 └── README.md
@@ -142,6 +164,25 @@ From the command line you can verify that the shared iOS code compiles:
 > Xcode is not installed there. Treat the iOS app as configured but unverified
 > until you run it yourself.
 
+### Backend (free Supabase)
+
+Real delivery needs a free Supabase project. The full walkthrough is in
+[docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md); the short version is:
+
+1. Create a project on the **Free** plan (no card, no billing).
+2. Turn off **Authentication → Providers → Email → Confirm email**.
+3. Run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
+   in the SQL editor.
+4. Copy the **Project URL** and **anon key** into
+   `shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt`.
+
+With both values blank, the app runs in the offline demo mode shown by the
+banner at the top of the screen. With both values filled, accounts and letters
+are real and shared across devices.
+
+> Never commit the `service_role` key. The app only uses the public `anon` key
+> plus the signed-in user's access token.
+
 ---
 
 ## Tests
@@ -155,7 +196,8 @@ From the command line you can verify that the shared iOS code compiles:
 ```
 
 The tests cover the journey maths (distance, duration, transport and
-personality effects), journey progress, and formatting helpers.
+personality effects), journey progress, formatting helpers, profile initials,
+handle validation and the sealed-letter content rule.
 
 ---
 
@@ -165,18 +207,20 @@ The app is being built in small, verifiable milestones:
 
 1. **Milestone 1 — Visual identity and journey (done).** Design system,
    navigation, composition flow, world map, local journey simulation.
-2. **Milestone 2 — Real accounts and delivery.** Email and password accounts,
-   profiles with unique handles, letters stored on a free backend, and the
-   recipient's content locked until the journey ends.
-3. **Milestone 3 — Sync and inbox/outbox.** Two devices see the same journey;
-   offline queueing; inbox and outbox separation.
+2. **Milestone 2 — Real accounts and delivery (implemented, pending live
+   project).** Email and password accounts, profiles with unique handles,
+   letters stored on a free backend, and the recipient's content locked until
+   the journey ends.
+3. **Milestone 3 — Sync and inbox/outbox (implemented).** Two devices see the
+   same journey through periodic refresh; inbox and outbox are separated.
+   Offline queueing is still future work.
 4. **Milestone 4 — Notifications.** Journey events and arrivals, where the
-   platform allows them for free.
+   platform allows them for free. Android FCM is free; iOS remote push needs the
+   paid Apple developer programme and stays out of scope.
 5. **Milestone 5 — Hardening and release.** Map polish, security review,
    documentation and a release build.
 
-The backend plan uses only permanently free tiers (no payment method, no
-billing). The iOS target is kept, but remote iOS push and App Store
+The backend uses only permanently free tiers (no payment method, no billing). The iOS target is kept, but remote iOS push and App Store
 distribution require Apple's paid developer programme and are therefore out of
 scope for the zero-cost build.
 
@@ -200,8 +244,11 @@ MIT, Apache 2.0 or BSD 3-clause licence, a comprehensive README and a
 ## Zero-cost commitment
 
 Mailventure is developed without paid services, subscriptions, hosting, APIs or
-developer accounts. If a free service reaches a limit, the affected feature must
-degrade gracefully rather than generate a charge. No billing is enabled.
+developer accounts. The backend uses the Supabase Free plan: 500 MB Postgres,
+50,000 monthly active users and 5 GB egress, with no card on file and no billing
+enabled. If a free limit is reached, the affected feature degrades gracefully
+rather than generating a charge. A paused free project can be restored from the
+Supabase dashboard at no cost.
 
 ---
 

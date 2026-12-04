@@ -29,6 +29,7 @@ import com.mailventure.app.design.MvIcon
 import com.mailventure.app.design.MvIconKind
 import com.mailventure.app.design.PersonalityGlyph
 import com.mailventure.app.design.Postcard
+import com.mailventure.app.design.PrimaryButton
 import com.mailventure.app.design.RouteProgress
 import com.mailventure.app.design.ScreenHeader
 import com.mailventure.app.design.SectionLabel
@@ -36,6 +37,7 @@ import com.mailventure.app.design.TagChip
 import com.mailventure.app.design.TransportGlyph
 import com.mailventure.app.domain.JourneyMath
 import com.mailventure.app.model.Letter
+import com.mailventure.app.model.LetterBox
 import com.mailventure.app.ui.components.StatusChip
 import com.mailventure.app.util.formatDistance
 import com.mailventure.app.util.formatEta
@@ -46,10 +48,13 @@ fun JourneyScreen(
     letter: Letter,
     nowEpochMillis: Long,
     onBack: () -> Unit,
+    onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val delivered = letter.isDeliveredAt(nowEpochMillis)
     val progress = letter.progressAt(nowEpochMillis)
+    val inbox = letter.box == LetterBox.INBOX
+    val counterpart = if (inbox) letter.senderName else letter.recipientName
 
     Column(
         modifier = modifier
@@ -59,7 +64,7 @@ fun JourneyScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         ScreenHeader(
-            title = "To ${letter.recipientName}",
+            title = if (inbox) "From $counterpart" else "To $counterpart",
             subtitle = "${letter.origin.name} → ${letter.destination.name}",
             onBack = onBack,
         )
@@ -185,63 +190,78 @@ fun JourneyScreen(
         }
 
         if (delivered) {
-            Postcard(color = MvColors.PaperDeep) {
-                SectionLabel("The letter")
-                Spacer(Modifier.height(8.dp))
+            val body = letter.message
+            if (body != null) {
+                Postcard(color = MvColors.PaperDeep) {
+                    SectionLabel("The letter")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (inbox) "From $counterpart," else "Dear $counterpart,",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MvColors.Ink,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MvColors.Ink,
+                        fontStyle = FontStyle.Italic,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "— sent from ${letter.origin.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MvColors.InkSoft,
+                    )
+                }
+            } else {
+                SealedLetterCard(
+                    title = "The letter has arrived",
+                    body = "Your words are safe on the server. Refresh to unseal them.",
+                    actionLabel = "Unseal letter",
+                    onAction = onRefresh,
+                )
+            }
+        } else {
+            SealedLetterCard(
+                title = "The messenger is on the way.",
+                body = "The journey continues in real time. The words stay sealed until arrival.",
+                actionLabel = "Refresh journey",
+                onAction = onRefresh,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SealedLetterCard(
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Postcard(color = MvColors.PaperDeep) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MvIcon(
+                kind = MvIconKind.CLOCK,
+                size = 20.dp,
+                tint = MvColors.Terracotta,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Dear ${letter.recipientName},",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MvColors.Ink,
                 )
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = letter.message,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MvColors.Ink,
-                    fontStyle = FontStyle.Italic,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "— sent from ${letter.origin.name}",
+                    text = body,
                     style = MaterialTheme.typography.bodySmall,
                     color = MvColors.InkSoft,
                 )
             }
-        } else {
-            Postcard(color = MvColors.PaperDeep) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MvIcon(
-                        kind = MvIconKind.CLOCK,
-                        size = 20.dp,
-                        tint = MvColors.Terracotta,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "The messenger is on the way.",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MvColors.Ink,
-                        )
-                        Text(
-                            text = "The journey continues in real time.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MvColors.InkSoft,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "Estimated arrival",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MvColors.InkSoft,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatEta(letter.remainingMillisAt(nowEpochMillis)),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MvColors.Ink,
-                )
-            }
         }
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton(label = actionLabel, onClick = onAction)
     }
 }

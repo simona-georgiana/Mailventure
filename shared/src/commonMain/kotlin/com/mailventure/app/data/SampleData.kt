@@ -2,6 +2,7 @@ package com.mailventure.app.data
 
 import com.mailventure.app.model.AdventureLevel
 import com.mailventure.app.model.Letter
+import com.mailventure.app.model.LetterBox
 import com.mailventure.app.model.Personality
 import com.mailventure.app.model.Transport
 
@@ -27,6 +28,8 @@ object SampleData {
             createdAtEpochMillis = now - 3L * DAY_MILLIS,
             journeyStartEpochMillis = now - 2L * DAY_MILLIS,
             journeyEndEpochMillis = now + 4L * DAY_MILLIS,
+            senderName = "Amelia",
+            box = LetterBox.INBOX,
         ),
         Letter(
             id = "sample-noah",
@@ -41,6 +44,8 @@ object SampleData {
             createdAtEpochMillis = now - 2L * DAY_MILLIS,
             journeyStartEpochMillis = now - DAY_MILLIS,
             journeyEndEpochMillis = now + DAY_MILLIS + 6L * 60L * 60L * 1000L,
+            senderName = "Noah",
+            box = LetterBox.INBOX,
         ),
         Letter(
             id = "sample-sofia",

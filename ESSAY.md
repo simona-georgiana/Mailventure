@@ -32,8 +32,16 @@ keeps moving while the app is closed. The interface uses a warm, editorial desig
 system with serif headings, parchment surfaces and custom vector icons drawn
 with Compose.
 
-The next milestone adds real accounts and server-backed delivery. Letters will be
-stored in a free PostgreSQL backend, and row-level security will enforce the
-central rule: the recipient's content stays unreadable until the journey ends.
-Replies create a new letter with its own journey, preserving the slow, deliberate
-rhythm that makes Mailventure different from a messaging app.
+The delivery layer is real. Accounts use email and password through Supabase
+Auth, and each traveller chooses a unique public handle so others can find them.
+Letters and their contents live in PostgreSQL on Supabase's free tier. The
+backend computes the journey timestamps from seeded city coordinates, so two
+devices always agree and a modified client cannot shorten a trip. Row-level
+security enforces the central rule: the sender can always read their words, but
+the recipient's content stays unreadable until `now()` reaches the journey end.
+The shared client uses Ktor, `kotlinx.serialization` and `kotlinx-datetime`, with
+OkHttp, Darwin and CIO engines behind one `expect`/`actual` boundary. Journey
+progress is derived from wall-clock timestamps, so a letter keeps moving while
+the app is closed, and polling keeps both devices in sync. Replies create a new
+letter with its own journey, preserving the slow, deliberate rhythm that makes
+Mailventure different from a messaging app.

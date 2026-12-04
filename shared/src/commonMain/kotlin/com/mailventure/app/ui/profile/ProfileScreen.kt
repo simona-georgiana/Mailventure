@@ -41,11 +41,14 @@ import com.mailventure.app.design.ScreenHeader
 import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.domain.JourneyMath
 import com.mailventure.app.model.Letter
+import com.mailventure.app.model.Profile
 import com.mailventure.app.util.formatDistance
 
 @Composable
 fun ProfileScreen(
     letters: List<Letter>,
+    profile: Profile?,
+    onSignOut: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var notificationsEnabled by remember { mutableStateOf(true) }
@@ -56,6 +59,8 @@ fun ProfileScreen(
         JourneyMath.distanceKm(it.origin, it.destination)
     }
     val countries = letters.map { it.destination.country }.distinct().size
+    val displayName = profile?.displayName ?: "Traveler"
+    val handle = profile?.handle
 
     Column(
         modifier = modifier
@@ -78,7 +83,7 @@ fun ProfileScreen(
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "MV",
+                            text = profile?.initials ?: "MV",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MvColors.Cream,
                         )
@@ -87,13 +92,13 @@ fun ProfileScreen(
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Traveler",
+                        text = displayName,
                         style = MaterialTheme.typography.headlineSmall,
                         color = MvColors.Ink,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Collector of slow letters",
+                        text = if (handle != null) "@$handle" else "Collector of slow letters",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MvColors.InkSoft,
                     )
@@ -168,16 +173,25 @@ fun ProfileScreen(
             SettingsLinkRow(
                 icon = MvIconKind.SETTINGS,
                 title = "Privacy",
-                subtitle = "Your letters stay on this device.",
+                subtitle = "How your letters are stored.",
                 onClick = {
                     dialog = InfoDialog(
                         title = "Privacy",
-                        body = "This first version keeps every letter and journey " +
-                            "on your device. Nothing is uploaded, and no personal " +
-                            "data leaves the application.",
+                        body = "Your letters are stored on a private Mailventure backend. " +
+                            "Only you and the recipient can read them, and the recipient " +
+                            "cannot read a letter until its journey ends. Your email is " +
+                            "never shown to other travellers.",
                     )
                 },
             )
+            if (onSignOut != null) {
+                SettingsLinkRow(
+                    icon = MvIconKind.PERSON,
+                    title = "Sign out",
+                    subtitle = "Leave this device signed in as someone else.",
+                    onClick = onSignOut,
+                )
+            }
         }
 
         Text(

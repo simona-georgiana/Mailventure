@@ -34,6 +34,7 @@ import com.mailventure.app.design.RouteProgress
 import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.design.TagChip
 import com.mailventure.app.model.Letter
+import com.mailventure.app.model.LetterBox
 import com.mailventure.app.ui.components.LetterCard
 import com.mailventure.app.ui.map.WorldMap
 import com.mailventure.app.util.formatEta
@@ -159,6 +160,8 @@ private fun FeaturedJourneyCard(
     onClick: () -> Unit,
 ) {
     val progress = letter.progressAt(nowEpochMillis)
+    val inbox = letter.box == LetterBox.INBOX
+    val counterpart = if (inbox) letter.senderName else letter.recipientName
     Postcard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("In transit")
@@ -171,7 +174,7 @@ private fun FeaturedJourneyCard(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "To ${letter.recipientName}",
+            text = if (inbox) "From $counterpart" else "To $counterpart",
             style = MaterialTheme.typography.headlineMedium,
             color = MvColors.Ink,
         )

@@ -29,6 +29,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import com.mailventure.app.design.MvIcon
 import com.mailventure.app.design.MvIconKind
 import com.mailventure.app.design.PaperBackground
 import com.mailventure.app.design.ScreenHeader
+import com.mailventure.app.model.Profile
 import com.mailventure.app.ui.compose.ComposeLetterScreen
 import com.mailventure.app.ui.home.HomeScreen
 import com.mailventure.app.ui.letters.MyLettersScreen
@@ -48,6 +51,7 @@ import com.mailventure.app.ui.map.JourneyScreen
 import com.mailventure.app.ui.profile.ProfileScreen
 import com.mailventure.app.util.PlatformBackHandler
 import com.mailventure.app.util.rememberNow
+import kotlinx.coroutines.launch
 
 sealed interface Screen {
     data object Home : Screen
@@ -108,11 +112,20 @@ class AppNavigator {
 fun MailventureApp(
     repository: LetterRepository,
     navigator: AppNavigator,
+    profile: Profile?,
+    demoMode: Boolean,
+    onSignOut: (() -> Unit)?,
+    profileSearch: (suspend (String) -> List<Profile>)?,
 ) {
     val letters by repository.letters.collectAsState()
+    val refreshing by repository.isRefreshing.collectAsState()
     val nowEpochMillis = rememberNow(intervalMillis = 10_000L)
     val current = navigator.current
     val currentTab = navigator.currentTab()
+    val scope = rememberCoroutineScope()
+
+    var sending by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf<String?>(null) }
 
     PlatformBackHandler(enabled = current != Screen.Home) {
         navigator.back()
@@ -131,60 +144,121 @@ fun MailventureApp(
                 }
             },
         ) { innerPadding ->
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                AnimatedContent(
-                    targetState = current,
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(220)) togetherWith
-                            fadeOut(animationSpec = tween(140))
-                    },
-                    label = "screen",
-                ) { screen ->
-                    when (screen) {
-                        Screen.Home -> HomeScreen(
-                            letters = letters,
-                            nowEpochMillis = nowEpochMillis,
-                            onCompose = { navigator.open(Screen.Compose) },
-                            onOpenLetter = { navigator.open(Screen.Journey(it)) },
-                            onSeeAllLetters = { navigator.switchTab(MainTab.LETTERS) },
-                        )
+                if (demoMode) {
+                    DemoBanner()
+                }
+                Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+                    AnimatedContent(
+                        targetState = current,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(220)) togetherWith
+                                fadeOut(animationSpec = tween(140))
+                        },
+                        label = "screen",
+                    ) { screen ->
+                        when (screen) {
+                            Screen.Home -> HomeScreen(
+                                letters = letters,
+                                nowEpochMillis = nowEpochMillis,
+                                onCompose = {
+                                    sendError = null
+                                    navigator.open(Screen.Compose)
+                                },
+                                onOpenLetter = { navigator.open(Screen.Journey(it)) },
+                                onSeeAllLetters = { navigator.switchTab(MainTab.LETTERS) },
+                            )
 
-                        Screen.Letters -> MyLettersScreen(
-                            letters = letters,
-                            nowEpochMillis = nowEpochMillis,
-                            onCompose = { navigator.open(Screen.Compose) },
-                            onOpenLetter = { navigator.open(Screen.Journey(it)) },
-                        )
+                            Screen.Letters -> MyLettersScreen(
+                                letters = letters,
+                                nowEpochMillis = nowEpochMillis,
+                                onCompose = {
+                                    sendError = null
+                                    navigator.open(Screen.Compose)
+                                },
+                                onOpenLetter = { navigator.open(Screen.Journey(it)) },
+                            )
 
-                        Screen.Profile -> ProfileScreen(letters = letters)
+                            Screen.Profile -> ProfileScreen(
+                                letters = letters,
+                                profile = profile,
+                                onSignOut = onSignOut,
+                            )
 
-                        Screen.Compose -> ComposeLetterScreen(
-                            onBack = { navigator.back() },
-                            onSend = { letter ->
-                                repository.add(letter)
-                                navigator.replace(Screen.Journey(letter.id))
-                            },
-                        )
+                            Screen.Compose -> ComposeLetterScreen(
+                                onBack = { navigator.back() },
+                                onSend = { draft ->
+                                    scope.launch {
+                                        sending = true
+                                        sendError = null
+                                        val result = repository.send(draft)
+                                        sending = false
+                                        result
+                                            .onSuccess { letter ->
+                                                navigator.replace(Screen.Journey(letter.id))
+                                            }
+                                            .onFailure { error ->
+                                                sendError = error.message
+                                                    ?: "Could not send the letter."
+                                            }
+                                    }
+                                },
+                                profileSearch = profileSearch,
+                                isSending = sending,
+                                sendError = sendError,
+                            )
 
-                        is Screen.Journey -> {
-                            val letter = letters.firstOrNull { it.id == screen.letterId }
-                            if (letter != null) {
-                                JourneyScreen(
-                                    letter = letter,
-                                    nowEpochMillis = nowEpochMillis,
-                                    onBack = { navigator.back() },
-                                )
-                            } else {
-                                MissingLetter(onBack = { navigator.back() })
+                            is Screen.Journey -> {
+                                val letter = letters.firstOrNull { it.id == screen.letterId }
+                                if (letter != null) {
+                                    JourneyScreen(
+                                        letter = letter,
+                                        nowEpochMillis = nowEpochMillis,
+                                        onBack = { navigator.back() },
+                                        onRefresh = {
+                                            scope.launch { repository.refresh() }
+                                        },
+                                    )
+                                } else {
+                                    MissingLetter(onBack = { navigator.back() })
+                                }
                             }
                         }
                     }
                 }
+                if (refreshing && letters.isNotEmpty()) {
+                    // The periodic refresh is intentionally quiet; no blocking spinner.
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun DemoBanner() {
+    Surface(
+        color = MvColors.Gold.copy(alpha = 0.18f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MvIcon(
+                kind = MvIconKind.SPARKLE,
+                size = 14.dp,
+                tint = MvColors.TerracottaDark,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Offline demo - connect a free backend to send real letters.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MvColors.TerracottaDark,
+            )
         }
     }
 }

@@ -24,11 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +44,7 @@ import com.mailventure.app.design.MvColors
 import com.mailventure.app.design.MvIcon
 import com.mailventure.app.design.MvIconButton
 import com.mailventure.app.design.MvIconKind
+import com.mailventure.app.design.MvTextField
 import com.mailventure.app.design.PersonalityGlyph
 import com.mailventure.app.design.Postcard
 import com.mailventure.app.design.PrimaryButton
@@ -52,12 +53,12 @@ import com.mailventure.app.design.TransportGlyph
 import com.mailventure.app.domain.JourneyMath
 import com.mailventure.app.model.AdventureLevel
 import com.mailventure.app.model.City
-import com.mailventure.app.model.Letter
+import com.mailventure.app.model.LetterDraft
 import com.mailventure.app.model.Personality
+import com.mailventure.app.model.Profile
 import com.mailventure.app.model.Transport
-import com.mailventure.app.util.currentTimeMillis
 import com.mailventure.app.util.formatDuration
-import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 private val StepTitles = listOf("The letter", "The route", "The messenger")
 
@@ -66,11 +67,18 @@ private enum class CityTarget { ORIGIN, DESTINATION }
 @Composable
 fun ComposeLetterScreen(
     onBack: () -> Unit,
-    onSend: (Letter) -> Unit,
+    onSend: (LetterDraft) -> Unit,
+    profileSearch: (suspend (String) -> List<Profile>)?,
+    isSending: Boolean,
+    sendError: String?,
     modifier: Modifier = Modifier,
 ) {
     var step by remember { mutableStateOf(0) }
-    var recipient by remember { mutableStateOf("") }
+    var selectedRecipient by remember { mutableStateOf<Profile?>(null) }
+    var recipientQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<Profile>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var freeTextRecipient by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var origin by remember { mutableStateOf(Cities.london) }
     var destination by remember { mutableStateOf<City?>(null) }
@@ -79,8 +87,32 @@ fun ComposeLetterScreen(
     var adventure by remember { mutableStateOf(AdventureLevel.CURIOUS) }
     var cityTarget by remember { mutableStateOf<CityTarget?>(null) }
 
+    val recipientLabel = selectedRecipient?.let { "${it.displayName} (@${it.handle})" }
+        ?: freeTextRecipient
+
+    LaunchedEffect(recipientQuery, selectedRecipient, profileSearch) {
+        if (profileSearch == null || selectedRecipient != null ||
+            recipientQuery.trim().length < 2
+        ) {
+            searchResults = emptyList()
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        delay(300)
+        searchResults = profileSearch(recipientQuery)
+        searching = false
+    }
+
     val canContinue = when (step) {
-        0 -> recipient.isNotBlank() && message.isNotBlank() && message.length <= 300
+        0 -> {
+            val recipientReady = if (profileSearch == null) {
+                freeTextRecipient.isNotBlank()
+            } else {
+                selectedRecipient != null
+            }
+            recipientReady && message.isNotBlank() && message.length <= 300
+        }
         1 -> destination != null && destination != origin && transport != null
         else -> personality != null
     }
@@ -89,27 +121,16 @@ fun ComposeLetterScreen(
         val destinationCity = destination ?: return
         val chosenTransport = transport ?: return
         val chosenPersonality = personality ?: return
-        val now = currentTimeMillis()
-        val duration = JourneyMath.estimatedDurationMillis(
-            origin = origin,
-            destination = destinationCity,
-            transport = chosenTransport,
-            personality = chosenPersonality,
-            adventureLevel = adventure,
-        )
         onSend(
-            Letter(
-                id = "letter-$now-${Random.nextInt(1000, 10000)}",
-                recipientName = recipient.trim(),
+            LetterDraft(
+                recipientHandle = selectedRecipient?.handle,
+                recipientName = selectedRecipient?.displayName ?: freeTextRecipient.trim(),
                 message = message.trim(),
                 origin = origin,
                 destination = destinationCity,
                 transport = chosenTransport,
                 personality = chosenPersonality,
                 adventureLevel = adventure,
-                createdAtEpochMillis = now,
-                journeyStartEpochMillis = now,
-                journeyEndEpochMillis = now + duration,
             ),
         )
     }
@@ -168,10 +189,26 @@ fun ComposeLetterScreen(
             ) {
                 when (currentStep) {
                     0 -> StepLetter(
-                        recipient = recipient,
-                        onRecipientChange = { recipient = it },
+                        selectedRecipient = selectedRecipient,
+                        recipientQuery = recipientQuery,
+                        searchResults = searchResults,
+                        searching = searching,
+                        freeTextRecipient = freeTextRecipient,
+                        onRecipientQueryChange = { recipientQuery = it },
+                        onFreeTextChange = { freeTextRecipient = it },
+                        onSelectRecipient = {
+                            selectedRecipient = it
+                            recipientQuery = it.handle
+                            searchResults = emptyList()
+                        },
+                        onClearRecipient = {
+                            selectedRecipient = null
+                            recipientQuery = ""
+                            searchResults = emptyList()
+                        },
                         message = message,
                         onMessageChange = { if (it.length <= 300) message = it },
+                        profileSearchEnabled = profileSearch != null,
                     )
 
                     1 -> StepRoute(
@@ -186,7 +223,7 @@ fun ComposeLetterScreen(
                     )
 
                     else -> StepMessenger(
-                        recipient = recipient,
+                        recipientLabel = recipientLabel,
                         origin = origin,
                         destination = destination,
                         transport = transport,
@@ -197,6 +234,15 @@ fun ComposeLetterScreen(
                     )
                 }
             }
+        }
+
+        if (sendError != null) {
+            Text(
+                text = sendError,
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MvColors.Postmark,
+            )
         }
 
         Row(
@@ -213,7 +259,11 @@ fun ComposeLetterScreen(
                 )
             }
             PrimaryButton(
-                label = if (step == 2) "Send letter" else "Continue",
+                label = when {
+                    step != 2 -> "Continue"
+                    isSending -> "Sending..."
+                    else -> "Send letter"
+                },
                 onClick = {
                     if (step == 2) {
                         sendLetter()
@@ -222,7 +272,7 @@ fun ComposeLetterScreen(
                     }
                 },
                 modifier = Modifier.weight(1.5f),
-                enabled = canContinue,
+                enabled = canContinue && !isSending,
                 icon = if (step == 2) MvIconKind.SEND else null,
             )
         }
@@ -268,10 +318,18 @@ private fun StepIndicator(currentStep: Int) {
 
 @Composable
 private fun StepLetter(
-    recipient: String,
-    onRecipientChange: (String) -> Unit,
+    selectedRecipient: Profile?,
+    recipientQuery: String,
+    searchResults: List<Profile>,
+    searching: Boolean,
+    freeTextRecipient: String,
+    onRecipientQueryChange: (String) -> Unit,
+    onFreeTextChange: (String) -> Unit,
+    onSelectRecipient: (Profile) -> Unit,
+    onClearRecipient: () -> Unit,
     message: String,
     onMessageChange: (String) -> Unit,
+    profileSearchEnabled: Boolean,
 ) {
     SectionLabel("The letter")
     Text(
@@ -280,18 +338,116 @@ private fun StepLetter(
         color = MvColors.Ink,
     )
     Text(
-        text = "Write something worth the wait.",
+        text = if (profileSearchEnabled) {
+            "Search by handle. Your letter only reaches a real Mailventure traveller."
+        } else {
+            "Write something worth the wait."
+        },
         style = MaterialTheme.typography.bodyMedium,
         color = MvColors.InkSoft,
     )
 
-    MvTextField(
-        value = recipient,
-        onValueChange = onRecipientChange,
-        label = "Recipient's name",
-        placeholder = "e.g. Amelia",
-        singleLine = true,
-    )
+    if (profileSearchEnabled) {
+        if (selectedRecipient != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MvColors.PrimaryContainer,
+                border = BorderStroke(1.dp, MvColors.Terracotta),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = selectedRecipient.displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MvColors.Ink,
+                        )
+                        Text(
+                            text = "@${selectedRecipient.handle}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MvColors.InkSoft,
+                        )
+                    }
+                    TextButton(onClick = onClearRecipient) {
+                        Text("Change", color = MvColors.Terracotta)
+                    }
+                }
+            }
+        } else {
+            MvTextField(
+                value = recipientQuery,
+                onValueChange = onRecipientQueryChange,
+                label = "Recipient handle",
+                placeholder = "e.g. amelia_writes",
+                singleLine = true,
+                supporting = {
+                    Text(
+                        text = when {
+                            searching -> "Searching..."
+                            recipientQuery.isBlank() -> "Ask your friend for their handle."
+                            searchResults.isEmpty() -> "No traveller found with that handle."
+                            else -> "${searchResults.size} traveller(s) found"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MvColors.InkSoft,
+                    )
+                },
+            )
+            searchResults.forEach { result ->
+                Surface(
+                    onClick = { onSelectRecipient(result) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MvColors.Paper,
+                    border = BorderStroke(1.dp, MvColors.Sand),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MvColors.PaperDeep,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = result.initials,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MvColors.Terracotta,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = result.displayName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MvColors.Ink,
+                            )
+                            Text(
+                                text = "@${result.handle}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MvColors.InkSoft,
+                            )
+                        }
+                        MvIcon(MvIconKind.CHEVRON_RIGHT, size = 16.dp, tint = MvColors.InkSoft)
+                    }
+                }
+            }
+        }
+    } else {
+        MvTextField(
+            value = freeTextRecipient,
+            onValueChange = onFreeTextChange,
+            label = "Recipient's name",
+            placeholder = "e.g. Amelia",
+            singleLine = true,
+        )
+    }
 
     MvTextField(
         value = message,
@@ -309,7 +465,8 @@ private fun StepLetter(
         },
     )
 
-    if (recipient.isNotBlank() || message.isNotBlank()) {
+    val recipientLabel = selectedRecipient?.displayName ?: freeTextRecipient
+    if (recipientLabel.isNotBlank() || message.isNotBlank()) {
         Postcard(color = MvColors.PaperDeep) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("Preview")
@@ -322,7 +479,7 @@ private fun StepLetter(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "To ${recipient.ifBlank { "..." }}",
+                text = "To ${recipientLabel.ifBlank { "..." }}",
                 style = MaterialTheme.typography.titleLarge,
                 color = MvColors.Ink,
             )
@@ -420,7 +577,7 @@ private fun StepRoute(
 
 @Composable
 private fun StepMessenger(
-    recipient: String,
+    recipientLabel: String,
     origin: City,
     destination: City?,
     transport: Transport?,
@@ -475,7 +632,7 @@ private fun StepMessenger(
     Spacer(Modifier.height(2.dp))
     SectionLabel("Review")
     Postcard(color = MvColors.PaperDeep) {
-        ReviewRow("To", recipient.ifBlank { "—" })
+        ReviewRow("To", recipientLabel.ifBlank { "—" })
         ReviewRow(
             "Route",
             if (destination != null) {
@@ -502,45 +659,6 @@ private fun StepMessenger(
         }
         ReviewRow("Estimated journey", estimated)
     }
-}
-
-@Composable
-private fun MvTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    placeholder: String? = null,
-    singleLine: Boolean = false,
-    minLines: Int = 1,
-    maxLines: Int = 1,
-    supporting: (@Composable () -> Unit)? = null,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
-        placeholder = if (placeholder != null) {
-            { Text(placeholder, color = MvColors.InkSoft) }
-        } else {
-            null
-        },
-        singleLine = singleLine,
-        minLines = minLines,
-        maxLines = maxLines,
-        shape = RoundedCornerShape(16.dp),
-        supportingText = supporting,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MvColors.Terracotta,
-            unfocusedBorderColor = MvColors.SandDeep,
-            focusedLabelColor = MvColors.Terracotta,
-            unfocusedLabelColor = MvColors.InkSoft,
-            cursorColor = MvColors.Terracotta,
-            focusedContainerColor = MvColors.Paper,
-            unfocusedContainerColor = MvColors.Paper,
-        ),
-    )
 }
 
 @Composable
