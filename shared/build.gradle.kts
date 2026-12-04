@@ -17,6 +17,11 @@ kotlin {
             isStatic = true
         }
     }
+    jvm("desktop") {
+        compilerOptions {
+            jvmTarget = JvmTarget.JVM_11
+        }
+    }
     android {
         namespace = "com.mailventure.app.shared"
         compileSdk {
