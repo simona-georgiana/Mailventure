@@ -14,8 +14,8 @@ package com.mailventure.app.data.remote
  * after creating a free Supabase project; see docs/SUPABASE_SETUP.md.
  */
 object SupabaseConfig {
-    const val URL: String = ""
-    const val ANON_KEY: String = ""
+    const val URL: String = "https://semuomsckffowaqjyyun.supabase.co"
+    const val ANON_KEY: String = "sb_publishable_4J3Dhj9_fitubx7ageU8AQ_JGSvnRQo"
 
     val isConfigured: Boolean
         get() = URL.isNotBlank() && ANON_KEY.isNotBlank()

@@ -13,6 +13,10 @@ free tier is enough for the contest:
 If a free limit is ever reached, the app degrades (shows an error) instead of
 incurring a charge.
 
+> **This repository is already connected.** The values in `SupabaseConfig.kt`
+> point at a live free project. Follow this guide when creating a fresh project
+> or a fork; the steps are the same.
+
 ## 1. Create the project
 
 1. Sign up at <https://supabase.com> with an email address.
@@ -48,7 +52,7 @@ server-authoritative `create_letter` function, and seeds all 38 cities.
 
 1. Open **Project Settings → API**.
 2. Copy **Project URL**, for example `https://abcdefghijkl.supabase.co`.
-3. Copy the **anon / public** key.
+3. Copy the **publishable** key (or the legacy **anon / public** key).
 
 Open
 [`shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt`](../shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt)

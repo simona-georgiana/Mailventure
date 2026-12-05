@@ -18,24 +18,27 @@ Multiplatform codebase.
 | **Android** | ✅ Built and run | `:androidApp:assembleDebug` succeeds; verified on an emulator |
 | **Desktop (JVM)** | ✅ Built and run | `:desktopApp:run` launches the app window |
 | **iOS** | ⚠️ Target present, not yet run | The shared iOS framework compiles (`:shared:compileKotlinIosSimulatorArm64`), but this machine has no Xcode, so the iOS app has not been built or launched here |
-| **Backend** | ⚠️ Implemented, pending live project | Schema, RLS and the client are in place; a free Supabase project must be connected before cross-device delivery can be tested |
+| **Backend** | ✅ Live, verified with two accounts | Free Supabase project connected; auth, profiles, handle search, letter creation, sealed content and RLS were exercised from this machine. A two-device UI run is still pending |
 
 Honesty matters more than a badge: iOS is a real, configured target in the
 project, but it is **not claimed as verified** until it has actually been built
 and run in Xcode on a Mac. Likewise, the delivery layer is implemented and
-compiles on every target, but it has not been exercised against a live Supabase
-project from this machine because no project credentials were available.
+compiles on every target, and it has been exercised against a live free Supabase
+project using the same REST and RPC calls the app makes. A full two-device UI
+run is still pending.
 
 ### Current milestone
 
 Milestone 1 (visual identity, navigation, composition flow, world map and the
 full journey experience) is complete.
 
-Milestone 2 is implemented in code: email and password accounts, public handles,
-letters stored in Postgres, server-computed journey timestamps, and letter
-contents that the recipient can only read after arrival. The app runs in a
-clearly labelled offline demo mode until a free Supabase project is connected.
-Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) to enable real delivery.
+Milestone 2 is implemented and connected to a live free Supabase project: email
+and password accounts, public handles, letters stored in Postgres,
+server-computed journey timestamps, and letter contents that the recipient can
+only read after arrival. The connection uses only the public project URL and
+publishable key; row-level security enforces every access rule. If those values
+are blank, the app falls back to a clearly labelled offline demo mode. See
+[docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) for a fresh setup.
 
 ---
 
@@ -166,19 +169,27 @@ From the command line you can verify that the shared iOS code compiles:
 
 ### Backend (free Supabase)
 
-Real delivery needs a free Supabase project. The full walkthrough is in
+Real delivery uses a free Supabase project. This repository is already
+connected: `SupabaseConfig.kt` contains the public project URL and publishable
+key, both safe to ship because row-level security protects every table. To set
+up a fresh project or fork, follow
 [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md); the short version is:
 
 1. Create a project on the **Free** plan (no card, no billing).
 2. Turn off **Authentication → Providers → Email → Confirm email**.
 3. Run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
    in the SQL editor.
-4. Copy the **Project URL** and **anon key** into
+4. Copy the **Project URL** and **publishable or anon key** into
    `shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt`.
 
 With both values blank, the app runs in the offline demo mode shown by the
 banner at the top of the screen. With both values filled, accounts and letters
 are real and shared across devices.
+
+The live project has been checked with two real accounts: sign-up, password
+sign-in, profile creation, handle search, letter creation, sealed recipient
+content before arrival, and the server's refusal to let a recipient rewrite
+`journey_end`.
 
 > Never commit the `service_role` key. The app only uses the public `anon` key
 > plus the signed-in user's access token.
@@ -207,10 +218,9 @@ The app is being built in small, verifiable milestones:
 
 1. **Milestone 1 — Visual identity and journey (done).** Design system,
    navigation, composition flow, world map, local journey simulation.
-2. **Milestone 2 — Real accounts and delivery (implemented, pending live
-   project).** Email and password accounts, profiles with unique handles,
-   letters stored on a free backend, and the recipient's content locked until
-   the journey ends.
+2. **Milestone 2 — Real accounts and delivery (implemented and connected).**
+   Email and password accounts, profiles with unique handles, letters stored on
+   a free backend, and the recipient's content locked until the journey ends.
 3. **Milestone 3 — Sync and inbox/outbox (implemented).** Two devices see the
    same journey through periodic refresh; inbox and outbox are separated.
    Offline queueing is still future work.
