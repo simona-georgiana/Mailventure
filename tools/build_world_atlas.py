@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """Build the compact world atlas used by the Mailventure map.
 
-Source: Natural Earth 1:110m Admin 0 Countries (public domain).
-https://www.naturalearthdata.com/
+Sources: Natural Earth 1:50m Admin 0 Countries and 1:50m Coastline (public
+domain). https://www.naturalearthdata.com/
 
-The script downloads the GeoJSON, simplifies the coastlines for a hand-drawn
-atlas, unwraps rings across the antimeridian and writes a small JSON file that
-the shared Compose code can read without shipping a full GIS stack.
+The script downloads both GeoJSON layers, simplifies them for a hand-drawn
+atlas, unwraps them across the antimeridian and writes one small JSON file that
+the shared Compose code can read without shipping a full GIS stack. Countries
+and coastlines are kept apart so the renderer can draw a darker coastal edge
+and a lighter inland border.
 
 Run from the repository root:
 
     python3 tools/build_world_atlas.py
+
+Local GeoJSON files can also be supplied:
+
+    python3 tools/build_world_atlas.py countries.geojson coastline.geojson
 """
 
 from __future__ import annotations
@@ -24,12 +30,21 @@ from pathlib import Path
 
 SOURCE_URL = (
     "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/"
-    "master/geojson/ne_110m_admin_0_countries.geojson"
+    "master/geojson/ne_50m_admin_0_countries.geojson"
+)
+COASTLINE_URL = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/"
+    "master/geojson/ne_50m_coastline.geojson"
 )
 OUTPUT = Path("shared/src/commonMain/composeResources/files/world_atlas.json")
-TOLERANCE_DEGREES = 0.18
-MIN_RING_AREA = 0.08  # square degrees; drops specks that cannot be seen
-ROUND_TO = 2
+# 0.05 degrees is roughly 5 km at the equator: dense enough for the maximum
+# in-app zoom while keeping the bundled atlas reasonably small.
+TOLERANCE_DEGREES = 0.05
+# The coastline is a separate stroked layer, so it can be slightly coarser
+# without looking blocky; this keeps the duplicated geometry affordable.
+COASTLINE_TOLERANCE_DEGREES = 0.08
+MIN_RING_AREA = 0.02  # square degrees; drops specks that cannot be seen
+ROUND_TO = 3
 
 
 def ring_area(points: list[tuple[float, float]]) -> float:
@@ -128,6 +143,31 @@ def rings_for_feature(feature: dict) -> list[list[tuple[float, float]]]:
     return rings
 
 
+def lines_for_feature(feature: dict) -> list[list[tuple[float, float]]]:
+    """Simplify one LineString/MultiLineString coastline feature."""
+    geometry = feature.get("geometry") or {}
+    if geometry.get("type") == "LineString":
+        lines = [geometry.get("coordinates", [])]
+    elif geometry.get("type") == "MultiLineString":
+        lines = geometry.get("coordinates", [])
+    else:
+        return []
+
+    result: list[list[tuple[float, float]]] = []
+    for line in lines:
+        raw = [(float(x), float(y)) for x, y in line]
+        if len(raw) < 2:
+            continue
+        simplified = simplify(raw, COASTLINE_TOLERANCE_DEGREES)
+        if len(simplified) < 2:
+            continue
+        unwrapped = unwrap_ring(simplified)
+        result.append(
+            [(round(x, ROUND_TO), round(y, ROUND_TO)) for x, y in unwrapped]
+        )
+    return result
+
+
 def label_point(feature: dict, rings: list[list[tuple[float, float]]]) -> tuple[float, float]:
     properties = feature.get("properties") or {}
     longitude = properties.get("LABEL_X")
@@ -145,22 +185,22 @@ def label_point(feature: dict, rings: list[list[tuple[float, float]]]) -> tuple[
     )
 
 
-def load_collection() -> dict:
+def load_collection(source_url: str, local_path: str | None) -> dict:
     """Read a source GeoJSON, downloading it with curl when needed.
 
     Python on macOS often lacks the system CA bundle, while curl uses the
     Keychain, so curl is the more reliable downloader here.
     """
-    if len(sys.argv) > 1:
-        return json.loads(Path(sys.argv[1]).read_text())
+    if local_path:
+        return json.loads(Path(local_path).read_text())
 
     try:
-        with urllib.request.urlopen(SOURCE_URL, timeout=90) as response:
+        with urllib.request.urlopen(source_url, timeout=90) as response:
             return json.load(response)
     except Exception as error:  # noqa: BLE001 - fall back to the platform curl
         print(f"urllib failed ({error}); retrying with curl")
         result = subprocess.run(
-            ["curl", "-sL", "--max-time", "90", SOURCE_URL],
+            ["curl", "-sL", "--max-time", "90", source_url],
             check=True,
             capture_output=True,
             text=True,
@@ -169,14 +209,19 @@ def load_collection() -> dict:
 
 
 def main() -> None:
+    country_path = sys.argv[1] if len(sys.argv) > 1 else None
+    coastline_path = sys.argv[2] if len(sys.argv) > 2 else None
+
     print(f"Reading {SOURCE_URL}")
-    collection = load_collection()
+    collection = load_collection(SOURCE_URL, country_path)
 
     countries = []
     total_points = 0
     for feature in collection.get("features", []):
         properties = feature.get("properties") or {}
-        name = properties.get("NAME_LONG") or properties.get("NAME") or properties.get("ADMIN")
+        # NAME is the short cartographic name ("Russia", "United States"),
+        # which reads better on a map than NAME_LONG/ADMIN.
+        name = properties.get("NAME") or properties.get("NAME_LONG") or properties.get("ADMIN")
         if not name:
             continue
         rings = rings_for_feature(feature)
@@ -203,11 +248,33 @@ def main() -> None:
         )
 
     countries.sort(key=lambda item: item["n"])
-    payload = {"source": "Natural Earth 1:110m Admin 0 Countries (public domain)", "countries": countries}
+
+    print(f"Reading {COASTLINE_URL}")
+    coastline_collection = load_collection(COASTLINE_URL, coastline_path)
+    coastlines = []
+    coastline_points = 0
+    for feature in coastline_collection.get("features", []):
+        for line in lines_for_feature(feature):
+            flat: list[float] = []
+            for x, y in line:
+                flat.append(x)
+                flat.append(y)
+            coastlines.append(flat)
+            coastline_points += len(line)
+
+    payload = {
+        "source": "Natural Earth 1:50m Admin 0 Countries and Coastline (public domain)",
+        "countries": countries,
+        "coastlines": coastlines,
+    }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False))
     size = OUTPUT.stat().st_size
-    print(f"Wrote {OUTPUT} with {len(countries)} countries, {total_points} points, {size / 1024:.0f} KiB")
+    print(
+        f"Wrote {OUTPUT} with {len(countries)} countries ({total_points} points), "
+        f"{len(coastlines)} coastlines ({coastline_points} points), "
+        f"{size / 1024:.0f} KiB"
+    )
 
 
 if __name__ == "__main__":

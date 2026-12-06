@@ -57,12 +57,12 @@ journey.
 | ID | Task | Current reality | Status |
 |---|---|---|---|
 | P1-M1 | **Smooth messenger movement along the route** | Done: a frame-clock loop samples wall-clock progress with `withFrameNanos`, so the messenger glides along the polyline between coarse refreshes. Journey timing is still server-authored. | 🟢 Done |
-| P1-M2 | **Route clarity** | Real polyline exists (travelled terracotta, remaining gold dashed), but it is thin and can be lost over busy land. No legend. | 🟡 Needs polish |
-| P1-M3 | **Recognizable countries, coastlines, borders** | 177 Natural Earth 1:110m countries with borders/coastlines. Small countries are coarse or missing at closer zoom. No higher-detail layer. | 🟡 Works; improve detail |
-| P1-M4 | **City and waypoint labels** | Origin/destination labels always shown; intermediate waypoints only at zoom ≥ 2.2; collision avoidance exists. No label for the current position. | 🟡 Needs polish |
+| P1-M2 | **Route clarity** | Travelled = 3.4 dp terracotta; remaining = 2.4 dp dashed gold; both have parchment halos and endpoint markers. Reads clearly over land and sea. No legend yet. | 🟡 Legend still missing |
+| P1-M3 | **Recognizable countries, coastlines, borders** | Done: 202 Natural Earth **1:50m** countries plus a separate 1:50m coastline layer, five parchment land tints, dark inland borders and darker coastlines. | 🟢 Done |
+| P1-M4 | **City and waypoint labels** | Collision-aware `LabelPlacer`, zoom-dependent country/waypoint tiers, origin/destination plates, reserved route/marker/control areas, no clipped labels. No current-position label. | 🟡 Needs current-position label |
 | P1-M5 | **Zoom and navigation** | `+` / `−` / Reset, pinch, wheel, drag, pan clamp, max zoom 6. No double-tap zoom, no “focus route” action, no zoom indicator; camera changes are instant. | 🟡 Needs polish |
 | P1-M6 | **Vintage atlas aesthetic** | Palette, graticule, compass, paper cards are in place. | 🟢 Keep |
-| P1-M7 | **Rendering performance** | Done: Natural Earth country paths are projected once per viewport and cached; the camera is a draw-time transform with zoom-compensated strokes. Route splitting stays per frame but only touches the short polyline. | 🟢 Done |
+| P1-M7 | **Rendering performance** | Country/coastline paths are projected once per viewport and cached; the camera is a draw-time transform with zoom-compensated strokes. The pulse animates only while a letter is travelling, so an idle/delivered map renders 0 frames. | 🟢 Done |
 | P1-M8 | **Home featured map** | Home shows the full world with the route, not a route-focused view. | 🟡 Needs polish |
 
 Acceptance criteria:
@@ -159,7 +159,7 @@ Acceptance criteria:
 
 | ID | Task | Status |
 |---|---|---|
-| P1-V1 | Android build/install and visual walkthrough of every screen | 🟡 P1-M1 verified (route zoom, zoom-out, full-world Reset); full walkthrough pending |
+| P1-V1 | Android build/install and visual walkthrough of every screen | 🟡 Map readability verified at route/medium/high/world zoom; full walkthrough pending |
 | P1-V2 | Desktop re-verification of **only the latest changes** (diary, notifications, rest events, map smoothing). Madrid → London map, route, progress and sealed letter were already verified earlier; do not redo that from scratch. | ⏳ Pending |
 | P1-V3 | `:shared:compileKotlinIosSimulatorArm64` still passes | ✅ Currently passes |
 
@@ -210,8 +210,9 @@ Only after Phase 1 and Phase 2.
 | Compose + server-timed journeys | ✅ Live-verified |
 | Sealed recipient content | ✅ Live-verified |
 | Inbox/outbox + periodic refresh | ✅ Works |
-| Natural Earth atlas | ✅ Works; detail/polish pending |
-| Realistic routes | ✅ Works; visibility pending |
+| Natural Earth atlas | ✅ 1:50m countries + separate coastlines |
+| Realistic routes | ✅ Works; haloed route, legend pending |
+| Collision-aware zoom labels | ✅ Works (current-position label pending) |
 | Smooth messenger movement | ✅ Done (frame-clock sampling) |
 | Rest-break events | 🔴 Not implemented |
 | Event coverage guarantees | 🔴 Not implemented |
@@ -240,7 +241,8 @@ Only after Phase 1 and Phase 2.
 - `journey_events` has no direct write policy; the function is the only writer.
 - Event times are recomputed on the server from `journey_start`/`journey_end`.
 - Events are deterministic from the letter id + route + settings.
-- Natural Earth data is public domain; generated files are checked in.
+- Natural Earth **1:50m** countries + coastline data is public domain; the
+  compact generated atlas is checked in and parsed once at startup.
 - Demo isolation: separate free project, separate Android app id, separate
   Desktop entry point, demo SQL outside `migrations/`.
 

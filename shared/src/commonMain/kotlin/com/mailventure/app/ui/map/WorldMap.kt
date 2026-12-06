@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -45,7 +46,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sqrt
 
 private data class GeoPoint(val longitude: Double, val latitude: Double)
 
@@ -232,26 +234,59 @@ private fun fitCameraForRoute(
 }
 
 /**
- * A country outline projected into zoom-independent atlas coordinates.
+ * Country fills grouped by parchment tone, plus one outline path per
+ * antimeridian copy.
  *
- * The camera is applied at draw time with a canvas transform, so this list can
- * be reused for as long as the viewport size and the atlas data stay the same.
- * That keeps the messenger animation from re-tessellating thousands of
- * coastline points on every frame.
+ * Grouping means a frame draws a handful of large paths instead of one path per
+ * country. The camera is applied as a transform, so the whole layer can be
+ * cached for the lifetime of the viewport and reused by every animation frame.
  */
-private class AtlasPath(
+private class AtlasFill(
     val path: Path,
     val tone: Color,
-    val minLongitude: Double,
-    val maxLongitude: Double,
+    val shiftX: Float,
 )
 
-private fun buildAtlasPaths(
+private class AtlasOutline(
+    val path: Path,
+    val shiftX: Float,
+)
+
+private class AtlasCoast(
+    val path: Path,
+    val shiftX: Float,
+)
+
+private class AtlasRender(
+    val fills: List<AtlasFill>,
+    val outlines: List<AtlasOutline>,
+    val coasts: List<AtlasCoast>,
+)
+
+private fun buildAtlasRender(
     atlas: List<AtlasCountry>,
+    coastlines: List<AtlasLine>,
     viewport: Size,
-): List<AtlasPath> {
-    if (viewport.width <= 0f || viewport.height <= 0f) return emptyList()
-    return atlas.map { country ->
+): AtlasRender {
+    if (viewport.width <= 0f || viewport.height <= 0f) {
+        return AtlasRender(emptyList(), emptyList(), emptyList())
+    }
+
+    val toneCount = MvColors.AtlasLands.size
+    val mainFills = List(toneCount) { Path().apply { fillType = PathFillType.EvenOdd } }
+    val westFills = List(toneCount) { Path().apply { fillType = PathFillType.EvenOdd } }
+    val eastFills = List(toneCount) { Path().apply { fillType = PathFillType.EvenOdd } }
+    val mainCounts = IntArray(toneCount)
+    val westCounts = IntArray(toneCount)
+    val eastCounts = IntArray(toneCount)
+    val mainOutline = Path()
+    val westOutline = Path()
+    val eastOutline = Path()
+    var mainOutlines = 0
+    var westOutlines = 0
+    var eastOutlines = 0
+
+    atlas.forEach { country ->
         val path = Path().apply {
             fillType = PathFillType.EvenOdd
             country.rings.forEach { ring ->
@@ -275,18 +310,142 @@ private fun buildAtlasPaths(
                 close()
             }
         }
-        val tone = when (((country.name.hashCode() % 3) + 3) % 3) {
-            0 -> MvColors.Land
-            1 -> lerp(MvColors.Land, MvColors.PaperDeep, 0.18f)
-            else -> lerp(MvColors.Land, MvColors.Sand, 0.16f)
+        val tone = atlasTone(country)
+        mainFills[tone].addPath(path)
+        mainCounts[tone] += 1
+        mainOutline.addPath(path)
+        mainOutlines += 1
+
+        // Unwrapped rings can cross the antimeridian. Keep their other copy in
+        // a separate layer so Russia, Fiji and Antarctica stay whole.
+        if (country.maxLongitude > 180.0) {
+            westFills[tone].addPath(path)
+            westCounts[tone] += 1
+            westOutline.addPath(path)
+            westOutlines += 1
         }
-        AtlasPath(
-            path = path,
-            tone = tone,
-            minLongitude = country.minLongitude,
-            maxLongitude = country.maxLongitude,
-        )
+        if (country.minLongitude < -180.0) {
+            eastFills[tone].addPath(path)
+            eastCounts[tone] += 1
+            eastOutline.addPath(path)
+            eastOutlines += 1
+        }
     }
+
+    val fills = buildList {
+        mainFills.forEachIndexed { index, path ->
+            if (mainCounts[index] > 0) {
+                add(AtlasFill(path, MvColors.AtlasLands[index], 0f))
+            }
+        }
+        westFills.forEachIndexed { index, path ->
+            if (westCounts[index] > 0) {
+                add(AtlasFill(path, MvColors.AtlasLands[index], -viewport.width))
+            }
+        }
+        eastFills.forEachIndexed { index, path ->
+            if (eastCounts[index] > 0) {
+                add(AtlasFill(path, MvColors.AtlasLands[index], viewport.width))
+            }
+        }
+    }
+    val outlines = buildList {
+        if (mainOutlines > 0) add(AtlasOutline(mainOutline, 0f))
+        if (westOutlines > 0) add(AtlasOutline(westOutline, -viewport.width))
+        if (eastOutlines > 0) add(AtlasOutline(eastOutline, viewport.width))
+    }
+
+    val mainCoast = Path()
+    val westCoast = Path()
+    val eastCoast = Path()
+    var mainCoasts = 0
+    var westCoasts = 0
+    var eastCoasts = 0
+    coastlines.forEach { line ->
+        val path = Path().apply {
+            var first = true
+            var index = 0
+            while (index + 1 < line.values.size) {
+                val projected = project(
+                    line.values[index].toDouble(),
+                    line.values[index + 1].toDouble(),
+                    viewport.width,
+                    viewport.height,
+                )
+                if (first) {
+                    moveTo(projected.x, projected.y)
+                    first = false
+                } else {
+                    lineTo(projected.x, projected.y)
+                }
+                index += 2
+            }
+        }
+        mainCoast.addPath(path)
+        mainCoasts += 1
+        if (line.maxLongitude > 180.0) {
+            westCoast.addPath(path)
+            westCoasts += 1
+        }
+        if (line.minLongitude < -180.0) {
+            eastCoast.addPath(path)
+            eastCoasts += 1
+        }
+    }
+    val coasts = buildList {
+        if (mainCoasts > 0) add(AtlasCoast(mainCoast, 0f))
+        if (westCoasts > 0) add(AtlasCoast(westCoast, -viewport.width))
+        if (eastCoasts > 0) add(AtlasCoast(eastCoast, viewport.width))
+    }
+
+    return AtlasRender(fills = fills, outlines = outlines, coasts = coasts)
+}
+
+private fun atlasTone(country: AtlasCountry): Int {
+    val hash = country.name.hashCode() * 31 +
+        (country.labelLongitude * 37.0).toInt() +
+        (country.labelLatitude * 17.0).toInt()
+    return (hash and 0x7fffffff) % MvColors.AtlasLands.size
+}
+
+/** Cartographic short names that read better than the raw Natural Earth name. */
+private fun atlasLabelName(name: String): String = when (name) {
+    "United States of America" -> "United States"
+    "Dem. Rep. Congo" -> "DR Congo"
+    else -> name
+}
+
+private data class CountryLabelPlan(
+    val rankLimit: Int,
+    val minAreaDegrees: Double,
+    val maxLabels: Int,
+)
+
+/**
+ * Country-label density rises with the camera. The area floor keeps tiny
+ * countries from flooding the low zooms, while the viewport filter and the
+ * collision pass decide which of the visible ones actually get a label.
+ */
+private fun countryLabelPlan(zoom: Float): CountryLabelPlan = when {
+    zoom < 1.35f -> CountryLabelPlan(rankLimit = 2, minAreaDegrees = 300.0, maxLabels = 6)
+    zoom < 1.9f -> CountryLabelPlan(rankLimit = 3, minAreaDegrees = 100.0, maxLabels = 8)
+    zoom < 2.6f -> CountryLabelPlan(rankLimit = 3, minAreaDegrees = 8.0, maxLabels = 9)
+    zoom < 3.4f -> CountryLabelPlan(rankLimit = 4, minAreaDegrees = 4.0, maxLabels = 11)
+    zoom < 4.6f -> CountryLabelPlan(rankLimit = 5, minAreaDegrees = 2.0, maxLabels = 14)
+    else -> CountryLabelPlan(rankLimit = 6, minAreaDegrees = 0.8, maxLabels = 18)
+}
+
+/**
+ * Intermediate stop labels appear in tiers so medium zoom shows only the
+ * largest cities and close zoom reveals the smaller waypoints. A rank of 8 is
+ * used by the generated place list for the least prominent settlements.
+ */
+private fun waypointRankLimit(zoom: Float): Int = when {
+    zoom < 1.9f -> 0
+    zoom < 2.8f -> 2
+    zoom < 3.8f -> 3
+    zoom < 5.0f -> 4
+    else -> 8
 }
 
 @Composable
@@ -298,7 +457,7 @@ fun WorldMap(
     showLabels: Boolean = true,
     showCompass: Boolean = true,
 ) {
-    val textMeasurer = rememberTextMeasurer()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 64)
     val density = LocalDensity.current
     val atlas = rememberWorldAtlas()
     val labelStyle = TextStyle(
@@ -312,11 +471,16 @@ fun WorldMap(
         ),
     )
     val countryLabelStyle = TextStyle(
-        color = MvColors.Ink.copy(alpha = 0.48f),
+        color = MvColors.Ink.copy(alpha = 0.62f),
         fontSize = 9.sp,
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.7.sp,
+        shadow = Shadow(
+            color = MvColors.Parchment.copy(alpha = 0.9f),
+            offset = Offset.Zero,
+            blurRadius = 2.5f,
+        ),
     )
     val waypointLabelStyle = TextStyle(
         color = MvColors.Ink.copy(alpha = 0.78f),
@@ -376,11 +540,12 @@ fun WorldMap(
         }
     }
 
-    // Country outlines are expensive to project, so cache them per viewport.
-    // The camera is applied as a draw-time transform, which lets the animation
-    // reuse this cache for every frame while zooming and panning stay correct.
-    val atlasPaths = remember(atlas, viewport) {
-        buildAtlasPaths(atlas, viewport)
+    // Country and coastline geometry is expensive to project, so cache it per
+    // viewport. The camera is applied as a draw-time transform, which lets the
+    // animation reuse this cache for every frame while zooming and panning stay
+    // correct.
+    val atlasRender = remember(atlas, viewport) {
+        buildAtlasRender(atlas.countries, atlas.coastlines, viewport)
     }
 
     LaunchedEffect(letter.id, viewport, interactive, route, routeShift) {
@@ -394,15 +559,33 @@ fun WorldMap(
         }
     }
 
-    val pulse by rememberInfiniteTransition(label = "messenger-pulse").animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "messenger-pulse-alpha",
-    )
+    // The pulse only runs while a letter is actually moving. A delivered or
+    // not-yet-departed letter keeps a static marker, so the atlas is not
+    // invalidated every frame and an idle map costs no GPU time.
+    val travelling = remember(
+        letter.id,
+        letter.journeyStartEpochMillis,
+        letter.journeyEndEpochMillis,
+        nowEpochMillis,
+    ) {
+        nowEpochMillis >= letter.journeyStartEpochMillis &&
+            nowEpochMillis < letter.journeyEndEpochMillis
+    }
+    val pulse = if (travelling) {
+        val transition = rememberInfiniteTransition(label = "messenger-pulse")
+        val animated by transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "messenger-pulse-alpha",
+        )
+        animated
+    } else {
+        0.82f
+    }
 
     Box(
         modifier = modifier.onSizeChanged {
@@ -453,17 +636,28 @@ fun WorldMap(
                 latitude += 30.0
             }
 
-            // Land: real Natural Earth country outlines when available, with
-            // the old hand-drawn continents as a tiny fallback while loading.
-            // Cached paths live in zoom-independent atlas coordinates and are
-            // transformed by the camera at draw time, so the 60 fps messenger
-            // animation never re-tessellates thousands of coastline points.
-            if (atlasPaths.isNotEmpty()) {
-                val countryStroke = Stroke(
-                    width = 0.9.dp.toPx() / activeCamera.zoom,
+            // Land: real Natural Earth country outlines and a separate
+            // coastline layer, with the old hand-drawn continents as a tiny
+            // fallback while loading. Cached paths live in zoom-independent
+            // atlas coordinates and are transformed by the camera at draw time,
+            // so the 60 fps messenger animation never re-tessellates thousands
+            // of coastline points.
+            if (atlasRender.fills.isNotEmpty()) {
+                val borderStroke = Stroke(
+                    width = 0.6.dp.toPx() / activeCamera.zoom,
                     join = StrokeJoin.Round,
                 )
-                val borderColor = MvColors.LandLine.copy(alpha = 0.9f)
+                val borderColor = MvColors.AtlasBorder.copy(alpha = 0.82f)
+                val coastHaloStroke = Stroke(
+                    width = 2.2.dp.toPx() / activeCamera.zoom,
+                    join = StrokeJoin.Round,
+                    cap = StrokeCap.Round,
+                )
+                val coastStroke = Stroke(
+                    width = 1.0.dp.toPx() / activeCamera.zoom,
+                    join = StrokeJoin.Round,
+                    cap = StrokeCap.Round,
+                )
                 withTransform({
                     translate(
                         left = width / 2f + activeCamera.pan.x,
@@ -476,24 +670,28 @@ fun WorldMap(
                     )
                     translate(left = -width / 2f, top = -height / 2f)
                 }) {
-                    atlasPaths.forEach { country ->
-                        drawPath(country.path, country.tone)
-                        drawPath(country.path, borderColor, style = countryStroke)
-                        // Unwrapped rings can cross the antimeridian; draw
-                        // their other copy so Russia, Fiji and Antarctica stay
-                        // whole. The shift is one world width inside the
-                        // camera transform, matching `width * zoom` on screen.
-                        if (country.maxLongitude > 180.0) {
-                            translate(left = -width) {
-                                drawPath(country.path, country.tone)
-                                drawPath(country.path, borderColor, style = countryStroke)
-                            }
+                    atlasRender.fills.forEach { layer ->
+                        translate(left = layer.shiftX) {
+                            drawPath(layer.path, layer.tone)
                         }
-                        if (country.minLongitude < -180.0) {
-                            translate(left = width) {
-                                drawPath(country.path, country.tone)
-                                drawPath(country.path, borderColor, style = countryStroke)
-                            }
+                    }
+                    atlasRender.outlines.forEach { layer ->
+                        translate(left = layer.shiftX) {
+                            drawPath(layer.path, borderColor, style = borderStroke)
+                        }
+                    }
+                    atlasRender.coasts.forEach { layer ->
+                        translate(left = layer.shiftX) {
+                            drawPath(
+                                path = layer.path,
+                                color = MvColors.Parchment.copy(alpha = 0.34f),
+                                style = coastHaloStroke,
+                            )
+                            drawPath(
+                                path = layer.path,
+                                color = MvColors.AtlasCoast,
+                                style = coastStroke,
+                            )
                         }
                     }
                 }
@@ -518,56 +716,8 @@ fun WorldMap(
                 }
             }
 
-            // Country names appear only once the camera is close enough to
-            // make them useful, and are skipped when they would overlap.
-            if (showLabels && atlas.isNotEmpty()) {
-                val rankLimit = when {
-                    camera.zoom >= 3.2f -> 10
-                    camera.zoom >= 2.4f -> 6
-                    camera.zoom >= 1.7f -> 4
-                    camera.zoom >= 1.25f -> 2
-                    else -> 0
-                }
-                if (rankLimit > 0) {
-                    val occupied = mutableListOf<Rect>()
-                    atlas.asSequence()
-                        .filter { it.labelRank <= rankLimit }
-                        .sortedBy { it.labelRank }
-                        .forEach { country ->
-                            val point = screen(
-                                project(
-                                    country.labelLongitude,
-                                    country.labelLatitude,
-                                    width,
-                                    height,
-                                ),
-                            )
-                            if (point.x < 0f || point.x > width ||
-                                point.y < 0f || point.y > height
-                            ) {
-                                return@forEach
-                            }
-                            val layout = textMeasurer.measure(
-                                text = country.name.uppercase(),
-                                style = countryLabelStyle,
-                            )
-                            val labelWidth = layout.size.width.toFloat()
-                            val labelHeight = layout.size.height.toFloat()
-                            val inset = 4.dp.toPx()
-                            val maxX = (width - labelWidth - inset).coerceAtLeast(inset)
-                            val maxY = (height - labelHeight - inset).coerceAtLeast(inset)
-                            val x = (point.x - labelWidth / 2f).coerceIn(inset, maxX)
-                            val y = (point.y - labelHeight / 2f).coerceIn(inset, maxY)
-                            val box = Rect(x, y, x + labelWidth, y + labelHeight)
-                            if (occupied.any { it.overlaps(box) }) return@forEach
-                            occupied += box
-                            drawText(layout, topLeft = Offset(x, y))
-                        }
-                }
-            }
-
-            // Planned route: a real great-circle polyline through intermediate
-            // places, split at the current progress.
+            // Planned route geometry is computed before the labels: markers and
+            // the messenger reserve their space so labels never cover them.
             fun routeScreenAt(routeProgress: Float): Offset {
                 val point = route.positionAt(routeProgress)
                 return screen(
@@ -604,14 +754,313 @@ fun WorldMap(
             val seamShift = width * camera.zoom
             val minRouteX = routeScreen.minOf { it.x }
             val maxRouteX = routeScreen.maxOf { it.x }
+            val start = routeScreen.first()
+            val destination = routeScreen.last()
+            val waypointAnchors = route.waypoints.map { waypoint ->
+                waypoint to screen(
+                    project(
+                        waypoint.place.longitude + routeShift,
+                        waypoint.place.latitude,
+                        width,
+                        height,
+                    ),
+                )
+            }
 
+            fun forEachScreenCopy(point: Offset, block: (Offset) -> Unit) {
+                block(point)
+                if (point.x > width) block(point - Offset(seamShift, 0f))
+                if (point.x < 0f) block(point + Offset(seamShift, 0f))
+            }
+
+            fun visibleCopy(point: Offset): Offset? {
+                if (point.x in 0f..width && point.y in 0f..height) return point
+                val west = point - Offset(seamShift, 0f)
+                if (west.x in 0f..width && west.y in 0f..height) return west
+                val east = point + Offset(seamShift, 0f)
+                if (east.x in 0f..width && east.y in 0f..height) return east
+                return null
+            }
+
+            val labelInset = 4.dp.toPx()
+            val labelPadX = 5.dp.toPx()
+            val labelPadY = 2.dp.toPx()
+            val placer = LabelPlacer(
+                width = width,
+                height = height,
+                inset = labelInset,
+                overlapPadding = 2.dp.toPx(),
+            )
+            val markerBoxRadius = 8.dp.toPx()
+            fun reserveMarker(point: Offset) {
+                placer.reserve(
+                    Rect(
+                        point.x - markerBoxRadius,
+                        point.y - markerBoxRadius,
+                        point.x + markerBoxRadius,
+                        point.y + markerBoxRadius,
+                    ),
+                )
+            }
+
+            if (interactive) {
+                // Keep the status chip and the zoom/reset controls clear of
+                // labels. The chip is drawn by the journey screen above the map.
+                placer.reserve(
+                    Rect(0f, 0f, 110.dp.toPx(), 50.dp.toPx()),
+                )
+                placer.reserve(
+                    Rect(
+                        width - 108.dp.toPx(),
+                        height - 160.dp.toPx(),
+                        width,
+                        height,
+                    ),
+                )
+            }
+            if (showCompass) {
+                placer.reserve(Rect(width - 58.dp.toPx(), 0f, width, 58.dp.toPx()))
+            }
+            forEachScreenCopy(start) { reserveMarker(it) }
+            forEachScreenCopy(destination) { reserveMarker(it) }
+            waypointAnchors.forEach { (_, point) ->
+                forEachScreenCopy(point) { reserveMarker(it) }
+            }
+
+            /** Keep labels off the journey line itself. */
+            fun reserveRoute(points: List<Offset>, shiftX: Float) {
+                if (points.size < 2) return
+                val sampleStep = 9.dp.toPx()
+                val radius = 2.5.dp.toPx()
+                var previous = points.first() + Offset(shiftX, 0f)
+                points.drop(1).forEach { raw ->
+                    val current = raw + Offset(shiftX, 0f)
+                    val dx = current.x - previous.x
+                    val dy = current.y - previous.y
+                    val length = sqrt(dx * dx + dy * dy)
+                    val steps = (length / sampleStep).toInt().coerceAtLeast(1)
+                    for (step in 0..steps) {
+                        val fraction = step.toFloat() / steps
+                        val point = Offset(
+                            previous.x + dx * fraction,
+                            previous.y + dy * fraction,
+                        )
+                        if (point.x in -radius..(width + radius) &&
+                            point.y in -radius..(height + radius)
+                        ) {
+                            placer.reserve(
+                                Rect(
+                                    point.x - radius,
+                                    point.y - radius,
+                                    point.x + radius,
+                                    point.y + radius,
+                                ),
+                            )
+                        }
+                    }
+                    previous = current
+                }
+            }
+            reserveRoute(routeScreen, 0f)
+            if (maxRouteX > width) reserveRoute(routeScreen, -seamShift)
+            if (minRouteX < 0f) reserveRoute(routeScreen, seamShift)
+
+            val messenger = routeScreenAt(progress)
+            val before = routeScreenAt((progress - 0.004f).coerceAtLeast(0f))
+            val after = routeScreenAt((progress + 0.004f).coerceAtMost(1f))
+            fun nearestCopy(point: Offset, anchor: Offset): Offset {
+                var adjusted = point
+                if (adjusted.x - anchor.x > seamShift / 2f) adjusted -= Offset(seamShift, 0f)
+                if (adjusted.x - anchor.x < -seamShift / 2f) adjusted += Offset(seamShift, 0f)
+                return adjusted
+            }
+
+            /** Reserve a label-free halo around each visible messenger copy. */
+            fun reserveMessenger(point: Offset) {
+                if (point.x in -24f..(width + 24f) &&
+                    point.y in -24f..(height + 24f)
+                ) {
+                    val radius = 14.dp.toPx()
+                    placer.reserve(
+                        Rect(
+                            point.x - radius,
+                            point.y - radius,
+                            point.x + radius,
+                            point.y + radius,
+                        ),
+                    )
+                }
+            }
+            reserveMessenger(messenger)
+            if (messenger.x > width) reserveMessenger(messenger - Offset(seamShift, 0f))
+            if (messenger.x < 0f) reserveMessenger(messenger + Offset(seamShift, 0f))
+
+            val cityLabels = mutableListOf<Triple<TextLayoutResult, Rect, Color>>()
+
+            fun placeCityLabel(
+                text: String,
+                style: TextStyle,
+                anchor: Offset,
+                plate: Color,
+                gap: Float,
+                maxClamp: Float,
+            ) {
+                val layout = textMeasurer.measure(text = text, style = style)
+                val size = Size(
+                    width = layout.size.width + labelPadX * 2f,
+                    height = layout.size.height + labelPadY * 2f,
+                )
+                val box = placer.place(
+                    anchor = anchor,
+                    size = size,
+                    gap = gap,
+                    sides = listOf(
+                        LabelSide.ABOVE,
+                        LabelSide.BELOW,
+                        LabelSide.RIGHT,
+                        LabelSide.LEFT,
+                        LabelSide.ABOVE_RIGHT,
+                        LabelSide.ABOVE_LEFT,
+                        LabelSide.BELOW_RIGHT,
+                        LabelSide.BELOW_LEFT,
+                    ),
+                    maxClamp = maxClamp,
+                ) ?: return
+                cityLabels += Triple(layout, box, plate)
+            }
+
+            // Cities take priority over country names. Place them first, then
+            // draw them after the route so their paper plates stay readable.
+            if (showLabels) {
+                visibleCopy(start)?.let { point ->
+                    placeCityLabel(
+                        text = letter.origin.name,
+                        style = labelStyle,
+                        anchor = point,
+                        plate = MvColors.SeaDeep.copy(alpha = 0.82f),
+                        gap = 20.dp.toPx(),
+                        maxClamp = 30.dp.toPx(),
+                    )
+                }
+                visibleCopy(destination)?.let { point ->
+                    placeCityLabel(
+                        text = letter.destination.name,
+                        style = labelStyle,
+                        anchor = point,
+                        plate = MvColors.SeaDeep.copy(alpha = 0.82f),
+                        gap = 20.dp.toPx(),
+                        maxClamp = 30.dp.toPx(),
+                    )
+                }
+
+                val waypointLimit = waypointRankLimit(camera.zoom)
+                if (waypointLimit > 0) {
+                    waypointAnchors
+                        .sortedBy { (waypoint, _) -> waypoint.place.rank }
+                        .forEach { (waypoint, basePoint) ->
+                            if (waypoint.place.rank > waypointLimit) return@forEach
+                            val point = visibleCopy(basePoint) ?: return@forEach
+                            placeCityLabel(
+                                text = waypoint.place.name,
+                                style = waypointLabelStyle,
+                                anchor = point,
+                                plate = MvColors.Paper.copy(alpha = 0.86f),
+                                gap = 12.dp.toPx(),
+                                maxClamp = 24.dp.toPx(),
+                            )
+                        }
+                }
+            }
+
+            // Country names are drawn under the route: they explain the
+            // geography without competing with the journey line.
+            if (showLabels && atlas.countries.isNotEmpty()) {
+                val plan = countryLabelPlan(camera.zoom)
+                val style = if (camera.zoom >= 3.8f) {
+                    countryLabelStyle.copy(fontSize = 10.sp)
+                } else {
+                    countryLabelStyle
+                }
+                var placed = 0
+                val countryPad = 2.dp.toPx()
+                atlas.countries
+                    .asSequence()
+                    .filter { country ->
+                        country.labelRank <= plan.rankLimit &&
+                            country.areaDegrees >= plan.minAreaDegrees
+                    }
+                    .sortedWith(
+                        compareBy<AtlasCountry>(
+                            { it.labelRank },
+                            { -it.areaDegrees },
+                        ),
+                    )
+                    .forEach { country ->
+                        if (placed >= plan.maxLabels) return@forEach
+                        val anchor = screen(
+                            project(
+                                country.labelLongitude,
+                                country.labelLatitude,
+                                width,
+                                height,
+                            ),
+                        )
+                        if (anchor.x < 0f || anchor.x > width ||
+                            anchor.y < 0f || anchor.y > height
+                        ) {
+                            return@forEach
+                        }
+                        val layout = textMeasurer.measure(
+                            text = atlasLabelName(country.name).uppercase(),
+                            style = style,
+                        )
+                        val box = placer.place(
+                            anchor = anchor,
+                            size = Size(
+                                width = layout.size.width + countryPad * 2f,
+                                height = layout.size.height + countryPad * 2f,
+                            ),
+                            gap = 3.dp.toPx(),
+                            sides = listOf(
+                                LabelSide.CENTER,
+                                LabelSide.ABOVE,
+                                LabelSide.BELOW,
+                                LabelSide.RIGHT,
+                                LabelSide.LEFT,
+                            ),
+                            maxClamp = 7.dp.toPx(),
+                        ) ?: return@forEach
+                        drawRoundRect(
+                            color = MvColors.Paper.copy(alpha = 0.56f),
+                            topLeft = box.topLeft,
+                            size = box.size,
+                            cornerRadius = CornerRadius(3.dp.toPx()),
+                        )
+                        drawText(
+                            layout,
+                            topLeft = Offset(
+                                box.left + countryPad,
+                                box.top + countryPad,
+                            ),
+                        )
+                        placed += 1
+                    }
+            }
+
+            // The route gets a parchment halo so it stays legible over busy
+            // borders and coastlines without hiding the geography underneath.
             fun drawRouteCopies(shiftX: Float) {
                 translate(left = shiftX) {
                     drawPath(
                         path = remainingPath,
-                        color = MvColors.Gold.copy(alpha = 0.55f),
+                        color = MvColors.Parchment.copy(alpha = 0.52f),
+                        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                    drawPath(
+                        path = remainingPath,
+                        color = MvColors.Gold.copy(alpha = 0.92f),
                         style = Stroke(
-                            width = 2.dp.toPx(),
+                            width = 2.4.dp.toPx(),
                             cap = StrokeCap.Round,
                             pathEffect = PathEffect.dashPathEffect(
                                 floatArrayOf(6.dp.toPx(), 5.dp.toPx()),
@@ -620,8 +1069,13 @@ fun WorldMap(
                     )
                     drawPath(
                         path = travelledPath,
+                        color = MvColors.Parchment.copy(alpha = 0.62f),
+                        style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                    drawPath(
+                        path = travelledPath,
                         color = MvColors.Terracotta,
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                        style = Stroke(width = 3.4.dp.toPx(), cap = StrokeCap.Round),
                     )
                 }
             }
@@ -637,34 +1091,25 @@ fun WorldMap(
                 ) {
                     return
                 }
-                drawCircle(MvColors.Paper, radius = 5.dp.toPx(), center = point)
+                drawCircle(
+                    color = MvColors.SeaDeep.copy(alpha = 0.22f),
+                    radius = 9.dp.toPx(),
+                    center = point,
+                )
+                drawCircle(MvColors.Paper, radius = 6.dp.toPx(), center = point)
                 drawCircle(
                     color = color,
-                    radius = 5.dp.toPx(),
+                    radius = 6.dp.toPx(),
                     center = point,
-                    style = Stroke(width = 2.dp.toPx()),
+                    style = Stroke(width = 2.4.dp.toPx()),
                 )
-                drawCircle(color, radius = 1.6.dp.toPx(), center = point)
+                drawCircle(color, radius = 2.dp.toPx(), center = point)
             }
 
-            fun forEachScreenCopy(point: Offset, block: (Offset) -> Unit) {
-                block(point)
-                if (point.x > width) block(point - Offset(seamShift, 0f))
-                if (point.x < 0f) block(point + Offset(seamShift, 0f))
-            }
-
-            // Intermediate stops are small, quiet dots with names at close zoom.
-            if (showLabels && camera.zoom >= 2.2f) {
-                val occupied = mutableListOf<Rect>()
-                route.waypoints.forEach { waypoint ->
-                    val point = screen(
-                        project(
-                            waypoint.place.longitude + routeShift,
-                            waypoint.place.latitude,
-                            width,
-                            height,
-                        ),
-                    )
+            // Intermediate stops are small, quiet dots. Their names appear at
+            // medium zoom and increase in number as the camera closes in.
+            if (camera.zoom >= 1.7f) {
+                waypointAnchors.forEach { (_, point) ->
                     forEachScreenCopy(point) { copy ->
                         if (copy.x < 0f || copy.x > width ||
                             copy.y < 0f || copy.y > height
@@ -673,80 +1118,36 @@ fun WorldMap(
                         }
                         drawCircle(
                             color = MvColors.Paper,
-                            radius = 3.dp.toPx(),
+                            radius = 3.2.dp.toPx(),
                             center = copy,
                         )
                         drawCircle(
-                            color = MvColors.SeaDeep.copy(alpha = 0.78f),
-                            radius = 1.8.dp.toPx(),
+                            color = MvColors.SeaDeep.copy(alpha = 0.86f),
+                            radius = 1.9.dp.toPx(),
                             center = copy,
                         )
-                        val layout = textMeasurer.measure(
-                            text = waypoint.place.name,
-                            style = waypointLabelStyle,
-                        )
-                        val labelWidth = layout.size.width.toFloat()
-                        val labelHeight = layout.size.height.toFloat()
-                        var x = copy.x + 5.dp.toPx()
-                        if (x + labelWidth > width - 4.dp.toPx()) {
-                            x = copy.x - labelWidth - 5.dp.toPx()
-                        }
-                        val inset = 4.dp.toPx()
-                        val maxX = (width - labelWidth - inset).coerceAtLeast(inset)
-                        val maxY = (height - labelHeight - inset).coerceAtLeast(inset)
-                        x = x.coerceIn(inset, maxX)
-                        val y = (copy.y - labelHeight / 2f).coerceIn(inset, maxY)
-                        val box = Rect(x, y, x + labelWidth, y + labelHeight)
-                        if (occupied.any { it.overlaps(box) }) return@forEachScreenCopy
-                        occupied += box
-                        drawText(layout, topLeft = Offset(x, y))
                     }
                 }
             }
 
-            val start = routeScreen.first()
-            val destination = routeScreen.last()
             forEachScreenCopy(start) { drawCityMarker(it, MvColors.Terracotta) }
             forEachScreenCopy(destination) { drawCityMarker(it, MvColors.Gold) }
 
-            if (showLabels) {
-                listOf(
-                    letter.origin.name to start,
-                    letter.destination.name to destination,
-                ).forEach { (name, basePoint) ->
-                    val layout = textMeasurer.measure(text = name, style = labelStyle)
-                    val labelWidth = layout.size.width.toFloat()
-                    val labelHeight = layout.size.height.toFloat()
-                    forEachScreenCopy(basePoint) { point ->
-                        if (point.x < 0f || point.x > width ||
-                            point.y < 0f || point.y > height
-                        ) {
-                            return@forEachScreenCopy
-                        }
-                        val maxX = (width - labelWidth - 4.dp.toPx())
-                            .coerceAtLeast(4.dp.toPx())
-                        val maxY = (height - labelHeight - 4.dp.toPx())
-                            .coerceAtLeast(4.dp.toPx())
-                        val x = (point.x - labelWidth / 2f)
-                            .coerceIn(4.dp.toPx(), maxX)
-                        val y = (point.y - 18.dp.toPx())
-                            .coerceIn(4.dp.toPx(), maxY)
-                        drawText(layout, topLeft = Offset(x, y))
-                    }
-                }
+            // City labels sit above the route on small parchment plates.
+            cityLabels.forEach { (layout, box, plate) ->
+                drawRoundRect(
+                    color = plate,
+                    topLeft = box.topLeft,
+                    size = box.size,
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                )
+                drawText(
+                    layout,
+                    topLeft = Offset(box.left + labelPadX, box.top + labelPadY),
+                )
             }
 
             // Messenger
-            val messenger = routeScreenAt(progress)
-            val before = routeScreenAt((progress - 0.004f).coerceAtLeast(0f))
-            val after = routeScreenAt((progress + 0.004f).coerceAtMost(1f))
-            fun nearestCopy(point: Offset, anchor: Offset): Offset {
-                var adjusted = point
-                if (adjusted.x - anchor.x > seamShift / 2f) adjusted -= Offset(seamShift, 0f)
-                if (adjusted.x - anchor.x < -seamShift / 2f) adjusted += Offset(seamShift, 0f)
-                return adjusted
-            }
-
             val tangent = nearestCopy(after, messenger) - nearestCopy(before, messenger)
             val angle = atan2(tangent.y, tangent.x) * 180f / PI.toFloat()
 

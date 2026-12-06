@@ -38,6 +38,21 @@ object MvColors {
     val PrimaryContainer = Color(0xFFF2D8C8)
     val Land = Color(0xFFE7D7B8)
     val LandLine = Color(0xFFB9A47E)
+
+    /**
+     * Muted parchment tints used to separate neighbouring countries. They are
+     * deliberately close to the atlas palette but far enough apart to read as
+     * different places once borders are drawn over them.
+     */
+    val AtlasLands = listOf(
+        Color(0xFFEBDCBE),
+        Color(0xFFE0CDA4),
+        Color(0xFFE6D7B3),
+        Color(0xFFD7C49C),
+        Color(0xFFE9DCC3),
+    )
+    val AtlasBorder = Color(0xFF7A6B54)
+    val AtlasCoast = Color(0xFF4C4032)
 }
 
 private val MvLightColors = lightColorScheme(

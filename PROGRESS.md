@@ -1,10 +1,11 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-06 (after P1-M1)
+> **Snapshot:** 2026-12-06 (after the map-readability pass)
 > **Branch:** `main`
-> **Last code/docs commit before this update:** `b282b86` — *Re-prioritise the
-> roadmap around the demo video*. The P1-M1 checkpoint commit is `df6296b`.
-> **Remote:** `origin/main` was at `df6296b` after the checkpoint push.
+> **Last code/docs commit before this update:** `46fc9ca` — *Record the P1-M1
+> checkpoint hash and next action*. The map-readability work is being committed
+> in this step.
+> **Remote:** `origin/main` was at `46fc9ca` before this checkpoint.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -32,20 +33,27 @@ dirty in the working tree, what is blocked, and the precise next action.
 
 - The app is functionally complete but **not yet polished enough for the video**.
 - The biggest visible gaps are:
-  1. the route is thin and has no legend;
+  1. the route has no legend;
   2. **rest-break events do not exist**;
   3. notifications use raw event titles instead of “Your letter stopped in …”;
   4. the diary timeline is functional but visually plain;
   5. arrival does not auto-unseal a letter that is already open;
   6. no distance/duration preview before sending.
+- **The map is now genuinely readable.** It uses Natural Earth 1:50m countries
+  plus a separate 1:50m coastline layer, five parchment land tints, dark inland
+  borders and darker coastlines. Labels are placed by a collision-aware engine
+  with zoom-dependent density, route/marker/control safe areas and paper plates.
 - **P1-M1 is done and verified.** The messenger now samples wall-clock time on
   every frame and glides along the planned polyline between coarse refreshes.
   Country outlines are cached per viewport and transformed by the camera, so the
-  animation no longer re-tessellates the atlas each frame.
+  animation no longer re-tessellates the atlas each frame. The messenger pulse
+  stops when a letter is not travelling, so an idle or delivered map renders
+  **zero frames** instead of redrawing the atlas forever.
 - **Android** was visually verified for the latest map/route/diary/notifications
-  build, including route zoom, zoom-out and full-world Reset after the cache
-  change. **Desktop** was previously verified for the Madrid → London map, route,
-  progress and sealed letter; only the **new** changes need re-verification.
+  build, including route zoom, waypoint/country label density, high zoom,
+  zoom-out and full-world Reset. **Desktop** was previously verified for the
+  Madrid → London map, route, progress and sealed letter; only the **new**
+  changes need re-verification.
 - The production `journey_events` table is still **absent** (`PGRST205`), so the
   diary uses the deterministic local fallback. That is intentional for now.
 - The journey-upgrade changeset is being committed as a working checkpoint in
@@ -59,7 +67,7 @@ Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 47 tests / 9 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 51 tests / 10 classes, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
 | `./gradlew :shared:compileKotlinIosSimulatorArm64` | ✅ |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
@@ -67,7 +75,12 @@ Verified on 2026-12-06:
 Test classes: `JourneyEventTest` (6), `JourneyMathTest` (6),
 `JourneyRouteTest` (8), `LetterJourneyTest` (7), `MapCameraTest` (9),
 `ProfileAndDeliveryTest` (5), `SharedCommonTest` (1), `SupabaseClientTest` (3),
-`WorldAtlasTest` (2).
+`WorldAtlasTest` (2), `LabelLayoutTest` (4).
+
+`WorldAtlasTest` now covers country parsing, measured label area and the
+separate coastline layer (including its antimeridian copy). `LabelLayoutTest`
+covers collision rejection, safe-area reservations, viewport clamping and
+deterministic side preference.
 
 The new `JourneyRouteTest.frameSampledProgressMovesTheMessengerSmoothlyAlongTheRoute`
 samples the wall clock across a full journey in 600 steps and asserts monotonic
@@ -87,25 +100,33 @@ Legend: 🟢 done · 🟡 works but needs polish · 🔴 not implemented · ⏳ 
   the Canvas draw scope. The marker follows `route.positionAt(progress)` along
   the real polyline through waypoints; the server-authored journey window is
   unchanged. The loop sleeps until departure and stops at arrival.
-- 🟡 **P1-M2 Route clarity** — real polyline exists; travelled = 3 dp terracotta,
-  remaining = 2 dp dashed gold. Thin over busy land; no legend.
-- 🟡 **P1-M3 Country detail** — 177 Natural Earth 1:110m countries, fills,
-  borders, coastlines. Coarse for small countries at high zoom.
-- 🟡 **P1-M4 Labels** — origin/destination always labelled; waypoints only at
-  zoom ≥ 2.2; collision avoidance implemented. No current-position label.
+- 🟢 **P1-M2 Route clarity (first pass)** — travelled = 3.4 dp terracotta,
+  remaining = 2.4 dp dashed gold, both over parchment halos and endpoint
+  markers. The route stays visible over busy borders and coastlines. A small
+  travelled/remaining legend is still missing.
+- 🟢 **P1-M3 Country detail** — 202 Natural Earth 1:50m countries (27,269
+  points) plus a separate 1:50m coastline layer (1,429 lines / 17,556 points),
+  bundled as a 655 KiB atlas. Five parchment land tints, dark outlines and
+  darker, thicker coastlines make neighbouring countries distinct.
+- 🟢 **P1-M4 Labels** — deterministic `LabelPlacer` with collision detection,
+  viewport clamping and reserved marker/route/control areas. Country names use
+  rank + area + per-zoom caps; waypoints use rank tiers; origin/destination
+  labels are placed first and drawn above the route on plates. No
+  current-position label yet.
 - 🟡 **P1-M5 Navigation** — `+`/`−`/Reset, pinch, wheel, drag, pan clamp,
   zoom 1–6. No double-tap, no “focus route”, no zoom indicator; camera changes
   instantly.
 - 🟢 **P1-M6 Vintage aesthetic** — palette, graticule, compass, paper cards.
-- 🟢 **P1-M7 Rendering performance** — country rings are projected once per
-  viewport and cached as `AtlasPath` objects. The camera is applied with a
-  draw-time transform plus zoom-compensated border strokes, so animation frames
-  no longer rebuild 177 country paths. Route splitting per frame only touches
-  the short polyline.
+- 🟢 **P1-M7 Rendering performance** — country and coastline paths are projected
+  once per viewport and cached. The camera is a draw-time transform with
+  zoom-compensated strokes, so animation frames reuse the geometry. The pulse
+  only animates while a letter is moving; a delivered/idle map rendered 0
+  frames over 5 s on the emulator.
 - 🟡 **P1-M8 Home featured map** — shows full world, not route-focused.
 
-Relevant files: `ui/map/WorldMap.kt` (840 lines), `ui/map/MapCamera.kt` (136),
-`ui/map/WorldAtlas.kt`, `ui/map/JourneyScreen.kt`,
+Relevant files: `ui/map/WorldMap.kt`, `ui/map/MapCamera.kt`,
+`ui/map/WorldAtlas.kt`, `ui/map/LabelLayout.kt`,
+`composeResources/files/world_atlas.json`, `ui/map/JourneyScreen.kt`,
 `domain/JourneyRoute.kt`, `ui/home/HomeScreen.kt`.
 
 ### P1-E — Journey events
@@ -177,7 +198,40 @@ Relevant files: `ui/compose/ComposeLetterScreen.kt`,
 
 ---
 
-## 4. Working tree and P1-M1 checkpoint
+## 4. Checkpoints and working tree
+
+### Map readability upgrade (this checkpoint)
+
+The map was rebuilt around a detailed public-domain atlas and deterministic
+labels:
+
+- `tools/build_world_atlas.py` now downloads Natural Earth **1:50m** Admin 0
+  countries and **1:50m** coastlines, simplifies them, unwraps the
+  antimeridian and writes countries plus a separate `coastlines` array. Local
+  country/coastline GeoJSON paths can also be supplied.
+- `composeResources/files/world_atlas.json` — 202 countries / 27,269 points and
+  1,429 coastlines / 17,556 points, 655 KiB.
+- `ui/map/WorldAtlas.kt` — `AtlasLine`, `WorldAtlasData(countries, coastlines)`,
+  coastline parsing, measured country area and a cached `load()`.
+- `design/Theme.kt` — five parchment `AtlasLands` tints plus `AtlasBorder` and
+  `AtlasCoast`.
+- `ui/map/LabelLayout.kt` — `LabelPlacer`, a deterministic collision-aware
+  engine with reserved boxes, gap-aware side preference and bounded clamping.
+- `ui/map/WorldMap.kt` — grouped country fills, one outline path per
+  antimeridian copy, a separate coastline layer with its own halo, stronger
+  zoom-compensated strokes, parchment route halos, zoom-dependent country and
+  waypoint label tiers, city labels placed before country labels, clean space
+  reserved for markers, the route and the map controls, and an idle pulse gate.
+- Tests: `WorldAtlasTest` expanded for coastlines/area; new `LabelLayoutTest`;
+  **51 shared tests / 10 classes** pass.
+- Android verification (Medium_Phone, 1080x2400): differentiated country
+  fills, dark borders and coastlines, `Madrid`/`London` plates, waypoint labels
+  at medium zoom, country density at route and full-world zoom, no labels under
+  the controls and no clipped edge labels. Idle/delivered map rendered 0 frames
+  over 5 s. Desktop visual check of the new atlas is still pending; all Desktop
+  and iOS compile gates pass.
+
+### P1-M1 checkpoint
 
 P1-M1 is complete. The whole journey-upgrade changeset (map, routes, events,
 diary, notifications, demo scaffolding, migrations-as-files and tools) was
@@ -231,7 +285,8 @@ applied to production.
 
 ## 5. Known bugs and limitations
 
-1. **Route is thin** and hard to follow over land (`P1-M2`).
+1. **No route legend** — travelled and remaining are now clear, but the map does
+   not yet explain them (`P1-M2`).
 2. **No rest-break event type** (`P1-E1`).
 3. **No coverage guarantee** for events on short/repeated-country routes
    (`P1-E7`).
@@ -254,6 +309,10 @@ applied to production.
     world. A fast demo journey will provide the visual motion proof in Phase 2.
 
 Resolved / not bugs:
+- Countries, borders, coastlines and labels are now readable at route, medium
+  and world zoom; labels are collision-aware and never clipped by the viewport.
+- An idle or delivered map no longer redraws every frame (the pulse is gated on
+  an actually travelling letter).
 - Desktop is **not** untested. Madrid → London map, route, progress and sealed
   letter were verified earlier. Only the newest changes need checking.
 - The recipient cannot write events; that is deliberate anti-tampering.
@@ -263,20 +322,23 @@ Resolved / not bugs:
 
 ## 6. Exact next action
 
-**P1-M2 — make the route clearer.**
+**P1-M2 — add a small travelled/remaining route legend.**
 
-The marker is now smooth; the next visible gap is that the 3 dp travelled line and
-2 dp dashed remaining line can disappear over busy land. Planned work:
-- Stronger but still vintage travelled/remaining strokes, a subtle paper-coloured
-  underlay or halo for contrast, and clearer endpoint emphasis.
-- A small, unobtrusive route legend (travelled / still to come).
+The map itself is now readable: 1:50m countries and coastlines, five land
+tints, dark borders/coasts, collision-aware zoom-tiered labels, route halos and
+endpoint plates. The remaining route-clarity gap is that the map does not yet
+explain the two line styles.
+
+Planned work:
+- Add a compact, unobtrusive vintage legend inside the map card: a short
+  terracotta segment labelled “Travelled” and a dashed gold segment labelled
+  “To come”.
+- Reserve its box in `LabelPlacer` so country/city labels never collide with it.
 - Keep the existing polyline geometry, seam copies, camera fit and controls.
-- Add a short note/test only where useful; visual verification on Android.
-- Then run the quality gates, update `PLAN.md` / `PROGRESS.md`, commit and push.
-
-Then continue with `P1-M3` labels/detail, `P1-M4` navigation, `P1-M8` home map,
-`P1-E1` REST events, `P1-N1` notification wording, `P1-D1/D5` diary redesign,
-`P1-U*` UX, and finally `P1-V*` verification.
+- Re-verify route zoom, medium/high zoom and full-world Reset on Android; run
+  the quality gates; update `PLAN.md` / `PROGRESS.md`; commit and push.
+- After that, continue with `P1-E1` REST events, `P1-N1` notification wording,
+  `P1-D1/D5` diary redesign, `P1-U*` UX, and finally `P1-V*` verification.
 
 ---
 
@@ -345,3 +407,4 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (1) | Full inspection; confirmed `journey_events` missing in production; added initial `PLAN.md` and `PROGRESS.md` (commit `123c952`) |
 | 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps |
 | 2026-12-06 (3) | **P1-M1 done** (`df6296b`): frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
+| 2026-12-06 (4) | **Map readability pass**: upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
