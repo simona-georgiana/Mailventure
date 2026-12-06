@@ -15,10 +15,10 @@ Multiplatform codebase.
 
 | Platform | Status | Notes |
 |---|---|---|
-| **Android** | ✅ Built and run | `:androidApp:assembleDebug` succeeds; verified on an emulator |
-| **Desktop (JVM)** | ✅ Built and run | `:desktopApp:run` launches the app window |
-| **iOS** | ⚠️ Target present, not yet run | The shared iOS framework compiles (`:shared:compileKotlinIosSimulatorArm64`), but this machine has no Xcode, so the iOS app has not been built or launched here |
-| **Backend** | ✅ Live, verified with two accounts | Free Supabase project connected; auth, profiles, handle search, letter creation, sealed content and RLS were exercised from this machine. A two-device UI run is still pending |
+| **Android** |  Built and run | `:androidApp:assembleDebug` succeeds; verified on an emulator |
+| **Desktop (JVM)** |  Built and run | `:desktopApp:run` launches the app window |
+| **iOS** |  Target present, not yet run | The shared iOS framework compiles (`:shared:compileKotlinIosSimulatorArm64`), but this machine has no Xcode, so the iOS app has not been built or launched here |
+| **Backend** |  Live, verified with two accounts | Free Supabase project connected; auth, profiles, handle search, letter creation, sealed content and RLS were exercised from this machine. A two-device UI run is still pending |
 
 Honesty matters more than a badge: iOS is a real, configured target in the
 project, but it is **not claimed as verified** until it has actually been built
