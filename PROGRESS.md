@@ -2,43 +2,56 @@
 
 > **Snapshot:** 2026-12-06
 > **Branch:** `main`
-> **Last pushed commit before this file:** `a703afe` — *Connect the app to the
-> live free Supabase project*
-> **Repo:** <https://github.com/simona-georgiana/Mailventure>
+> **Last code/docs commit before this update:** `123c952` — *Document the
+> Mailventure roadmap and current progress*
+> **Remote:** `origin/main` was at `123c952` when this snapshot was taken.
 > **Contest deadline:** 2026-12-07, 23:59 CET
+> **Demo priority:** finish and polish the app first; do **not** run the pending
+> `0002` migration yet.
 
-Read this file first when resuming work. It records what is actually done, what
-is dirty in the working tree, what is blocked, and the exact next task.
+Read this file first when resuming. It records exactly what is done, what is
+dirty in the working tree, what is blocked, and the precise next action.
+
+---
+
+## 0. Working agreement (strict)
+
+- `PROGRESS.md` is updated after **every meaningful development step**, not only
+  after a whole feature.
+- `PLAN.md` is updated whenever priorities or implementation status change.
+- Every checkpoint records: current branch, commit hash, uncommitted files,
+  tests run, what remains and the next action.
+- Implementation is committed and pushed **together with** the updated docs.
+- If work stops mid-feature, this file must still describe the partial state
+  accurately. Never leave stale documentation.
+- Never discard unfinished work or overwrite another person's changes.
 
 ---
 
 ## 1. TL;DR
 
-- The production app is functionally complete for the contest: accounts,
-  profiles, composing, server-timed journeys, sealed content, realistic routes,
-  a Natural Earth atlas, a journey diary, and an in-app updates feed.
-- **Android is built, installed and visually verified** for the latest map,
-  route, diary, notifications feed and badge.
-- **Desktop compiles** but the latest journey/diary/notification UI has **not**
-  been visually re-verified.
-- The **server-side diary is not live in production yet**: migration
-  `0002_journey_events.sql` has not been applied. Confirmed with a read-only
-  probe: PostgREST returns `PGRST205` (“Could not find the table
-  `public.journey_events`”). The app therefore uses its deterministic local
-  fallback for diaries right now.
-- A large journey-upgrade changeset is implemented and verified on Android but
-  is **not committed yet**. Only `PLAN.md` and `PROGRESS.md` are being committed
-  in this step.
-- The isolated fast demo is scaffolded (separate Android build type + Desktop
-  `runDemo` + demo SQL + docs) but **paused**: the demo backend URL/key are
-  blank and no second Supabase project exists.
-- iOS shared code compiles, but the iOS app has never been built or run.
+- The app is functionally complete but **not yet polished enough for the video**.
+- The biggest visible gaps are:
+  1. the messenger **jumps** between clock ticks instead of moving smoothly;
+  2. the route is thin and has no legend;
+  3. **rest-break events do not exist**;
+  4. notifications use raw event titles instead of “Your letter stopped in …”;
+  5. the diary timeline is functional but visually plain;
+  6. arrival does not auto-unseal a letter that is already open;
+  7. no distance/duration preview before sending.
+- **Android** was visually verified for the latest map/route/diary/notifications
+  build. **Desktop** was previously verified for the Madrid → London map, route,
+  progress and sealed letter; only the **new** changes need re-verification.
+- The production `journey_events` table is still **absent** (`PGRST205`), so the
+  diary uses the deterministic local fallback. That is intentional for now.
+- The whole journey-upgrade changeset is **uncommitted** (see §4).
+- Only `PLAN.md` and `PROGRESS.md` are being updated and committed in this step.
 
 ---
 
 ## 2. Current build and test status
 
-Verified on 2026-12-06 from the repository root:
+Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
@@ -47,124 +60,122 @@ Verified on 2026-12-06 from the repository root:
 | `./gradlew :shared:compileKotlinIosSimulatorArm64` | ✅ |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
 
-Test breakdown:
-- `JourneyEventTest` — 6
-- `JourneyMathTest` — 6
-- `JourneyRouteTest` — 7
-- `LetterJourneyTest` — 7
-- `MapCameraTest` — 9
-- `ProfileAndDeliveryTest` — 5
-- `SharedCommonTest` — 1
-- `SupabaseClientTest` — 3
-- `WorldAtlasTest` — 2
+Test classes: `JourneyEventTest` (6), `JourneyMathTest` (6),
+`JourneyRouteTest` (7), `LetterJourneyTest` (7), `MapCameraTest` (9),
+`ProfileAndDeliveryTest` (5), `SharedCommonTest` (1), `SupabaseClientTest` (3),
+`WorldAtlasTest` (2).
 
 APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 
 ---
 
-## 3. Completed work (verified)
+## 3. Phase 1 status (the current focus)
 
-### 3.1 Milestone 1 — product shell
-- Vintage design system (`design/Theme.kt`, `Components.kt`, `MvIcons.kt`,
-  `MvTextField.kt`).
-- Navigation: Home, Letters, Profile, Compose, Journey, Notifications
-  (`ui/MailventureApp.kt`).
-- Compose flow and letter models (`ui/compose/`, `model/Letter.kt`).
-- Local journey simulation from wall-clock timestamps.
+Legend: 🟢 done · 🟡 works but needs polish · 🔴 not implemented · ⏳ pending
 
-### 3.2 Milestone 2 — real accounts and delivery
-- Supabase Auth repository with session restore and token refresh
-  (`data/auth/AuthRepository.kt`, platform `SessionStore` actuals).
-- Profiles with unique handles and handle search
-  (`data/profile/ProfileRepository.kt`).
-- Production schema, RLS and `create_letter()` in
-  `supabase/migrations/0001_init.sql`.
-- Sealed recipient content enforced by RLS on `letter_contents`.
-- Live-project verification of sign-up, sign-in, profile creation, handle
-  search, letter creation, sealed content before arrival, and refusal to rewrite
-  `journey_end`.
+### P1-M — World map
+- 🟡 **P1-M1 Smooth messenger movement** — position is recomputed only when
+  `nowEpochMillis` changes (10 s production, 1 s demo), so the marker jumps.
+  No frame interpolation or animation. **This is the next task.**
+- 🟡 **P1-M2 Route clarity** — real polyline exists; travelled = 3 dp terracotta,
+  remaining = 2 dp dashed gold. Thin over busy land; no legend.
+- 🟡 **P1-M3 Country detail** — 177 Natural Earth 1:110m countries, fills,
+  borders, coastlines. Coarse for small countries at high zoom.
+- 🟡 **P1-M4 Labels** — origin/destination always labelled; waypoints only at
+  zoom ≥ 2.2; collision avoidance implemented. No current-position label.
+- 🟡 **P1-M5 Navigation** — `+`/`−`/Reset, pinch, wheel, drag, pan clamp,
+  zoom 1–6. No double-tap, no “focus route”, no zoom indicator; camera changes
+  instantly.
+- 🟢 **P1-M6 Vintage aesthetic** — palette, graticule, compass, paper cards.
+- 🔴 **P1-M7 Rendering performance** — country paths are rebuilt every
+  recomposition. Smooth animation needs cached paths.
+- 🟡 **P1-M8 Home featured map** — shows full world, not route-focused.
 
-### 3.3 Milestone 3 — sync and inbox/outbox
-- `RemoteLetterRepository` refreshes letters and contents from Supabase REST.
-- Periodic refresh every 20 s in production (5 s in demo).
-- Separate inbox/outbox views (`ui/letters/MyLettersScreen.kt`,
-  `ui/home/HomeScreen.kt`).
+Relevant files: `ui/map/WorldMap.kt` (840 lines), `ui/map/MapCamera.kt` (136),
+`ui/map/WorldAtlas.kt`, `ui/map/JourneyScreen.kt`,
+`domain/JourneyRoute.kt`, `ui/home/HomeScreen.kt`.
 
-### 3.4 Map geography (Stage 1)
-- Natural Earth 1:110m country outlines bundled in
-  `shared/src/commonMain/composeResources/files/world_atlas.json`
-  (177 countries, ≈88 KiB).
-- `ui/map/WorldAtlas.kt` parses/caches the atlas; `WorldMap.kt` draws fills,
-  borders, coastlines, seam copies and zoom-aware country labels.
-- Generator: `tools/build_world_atlas.py`.
-- `WorldAtlasTest` covers parsing and bounds.
+### P1-E — Journey events
+- 🔴 **P1-E1/P1-E7 Rest breaks and coverage** — no REST event type exists.
+  Current types: DEPARTURE, CITY_STOP, CAFE, MEETING, WEATHER, BORDER, DELAY,
+  APPROACH, ARRIVAL. Short routes can produce very few moments.
+- 🟢 **P1-E2/P1-E3/P1-E4/P1-E6** — departure, city stops, border crossings,
+  approach and arrival are implemented.
+- 🟡 **P1-E5 Weather/delays** — probabilistic; coverage not guaranteed.
+- 🟡 **P1-E8 Narratives** — good but some lines generic; weather references the
+  country rather than the place.
+- 🟢 **P1-E9 Timing invariants** — times interpolated from progress, inside the
+  journey.
+- 🔴 **P1-E10 Server contract** — `0002_journey_events.sql` does not allow REST.
+  It is unapplied, so it can be updated safely before Phase 3.
 
-### 3.5 Realistic routes (Stage 2)
-- `domain/JourneyRoute.kt`: `RoutePlace`, `RoutePoint`, `RouteWaypoint`,
-  `JourneyRoute`, great-circle sampling, distance-based `positionAt`/`splitAt`,
-  antimeridian unwrapping, transport-specific stop limits.
-- `domain/JourneyMath.kt` gained coordinate-based `distanceKm`.
-- `data/JourneyPlaces.kt`: 1,251 real places (526 coastal), generated by
-  `tools/build_journey_places.py`.
-- `WorldMap.kt` renders travelled/remaining polylines, messenger bearing,
-  endpoint markers, route camera fit, seam copies, and waypoint dots/labels at
-  zoom ≥ 2.2.
-- `JourneyRouteTest` covers route planning through intermediate places,
-  antimeridian handling, travel/remaining split and camera fit.
+Relevant files: `model/JourneyEvent.kt`, `domain/JourneyEventGenerator.kt` (497),
+`design/JourneyEventStyle.kt`, `data/remote/Dto.kt`,
+`supabase/migrations/0002_journey_events.sql`, `JourneyEventTest.kt`.
 
-Android visual verification passed: full world, route-focused zoom, country
-labels, Reset, and the Madrid → Bilbao → Nantes → Caen → London route with
-waypoint labels. The messenger follows the polyline.
+### P1-N — Notifications
+- 🟡 **P1-N1 Wording** — feed shows the raw event title (e.g. “A stop in Paris”)
+  and a route meta line. It does not read as a letter update.
+- 🟢 **P1-N2 Consistency** — feed and diary share the same events.
+- 🟡 **P1-N3 Badge** — persisted last-seen works and clears on open, but a fresh
+  install can count all historical events. No unit tests.
+- 🟡 **P1-N4 Feed polish** — newest-first, per-letter key, tap opens journey. No
+  grouping, relative time or “all caught up” state.
 
-### 3.6 Journey events, diary and updates (Stage 3)
-- `model/JourneyEvent.kt`, `model/JourneyUpdate.kt`,
-  `domain/JourneyEventGenerator.kt`, `domain/JourneyUpdates.kt`.
-- Deterministic events for DEPARTURE, CITY_STOP, CAFE, MEETING, WEATHER,
-  BORDER, DELAY, APPROACH and ARRIVAL, shaped by personality, adventure,
-  transport and location.
-- Diary timeline in `ui/map/JourneyScreen.kt` with coloured dots, place,
-  country, date, time, messenger-voice narrative, event counts and a “Next”
-  teaser.
-- In-app **Journey updates** feed (`ui/notifications/NotificationsScreen.kt`)
-  and Home bell + unread badge (`ui/home/HomeScreen.kt`,
-  `ui/MailventureApp.kt`).
-- `NotificationStore` expect/actual on Android, Desktop and iOS persists the
-  last-seen timestamp.
-- Server groundwork: `supabase/migrations/0002_journey_events.sql` (table, RLS,
-  constraints, `sync_journey_events`), DTOs in `data/remote/Dto.kt`, event
-  fetch/sync/merge/fallback in `data/remote/RemoteLetterRepository.kt`.
-- `JourneyEventTest` covers determinism, ordering, in-window timestamps,
-  sender/recipient equality, personality/adventure variation, newest-first
-  updates and server payload limits.
-- Android visual verification passed for the diary timeline, next-update
-  teaser, notifications feed and cleared badge.
+Relevant files: `ui/notifications/NotificationsScreen.kt`,
+`domain/JourneyUpdates.kt`, `model/JourneyUpdate.kt`,
+`data/NotificationStore.kt` + platform actuals, `ui/MailventureApp.kt`,
+`ui/home/HomeScreen.kt`.
 
-### 3.7 Demo scaffolding (paused)
-- `AppConfig` selects production vs demo backend.
-- Android `demo` build type (`.demo` app id, “Mailventure Demo” label).
-- Desktop `demo` source set and `:desktopApp:runDemo` task.
-- Demo-only fast `create_letter()` in `supabase/demo/0001_demo.sql` (outside
-  `supabase/migrations` so it can never be pushed to production).
-- One-tap demo accounts and `docs/DEMO_SETUP.md`.
+### P1-D — Diary
+- 🟡 **P1-D1 Visual appeal** — functional timeline with dots/connectors; plain
+  next to the rest of the design system.
+- 🟢 **P1-D2 Event/location connection** — title, place, country, date, time,
+  narrative.
+- 🟡 **P1-D3 Ordering** — filters happened events and sorts by `sequence`
+  (`sortedBy { it.sequence }`). The generator sequence is chronological, but the
+  sort should be `eventAt` then `sequence` to stay correct with server rows.
+- 🟡 **P1-D4 States** — blank-page copy, entry count and “Next” teaser exist.
+- 🔴 **P1-D5 Day grouping** — not implemented.
 
-### 3.8 Documentation
-- `README.md`, `docs/SUPABASE_SETUP.md`, `docs/DEMO_SETUP.md`,
-  `ESSAY.md`, `LICENSE` (MIT).
+Relevant file: `ui/map/JourneyScreen.kt` (`JourneyDiary`, `DiaryEntry`).
+
+### P1-U — Whole UX
+- 🟡 **P1-U1 Compose** — 3-step flow works. Missing pre-send distance/duration
+  preview and some loading/empty-state polish.
+- 🟡 **P1-U2 Recipient** — inbox, sealed state, refresh, content after arrival.
+  No auto-unseal if the screen is already open at the arrival moment.
+- 🟡 **P1-U3 Follow** — map, progress, ETA, diary, messenger card.
+- 🟡 **P1-U4 Updates** — bell, badge, feed, open journey.
+- 🟡 **P1-U5 Arrival** — needs to feel automatic and celebratory.
+- 🟡 **P1-U6 Edge cases** — offline/no letters/errors partly handled; needs a
+  pass.
+
+Relevant files: `ui/compose/ComposeLetterScreen.kt`,
+`ui/map/JourneyScreen.kt`, `ui/letters/MyLettersScreen.kt`,
+`ui/MailventureApp.kt`, `ui/MailventureRoot.kt`.
+
+### P1-V — Verification
+- ⏳ **P1-V1 Android** — re-run after each change and visually check every
+  screen.
+- ⏳ **P1-V2 Desktop** — **only re-verify the new changes**. Madrid → London map,
+  route, progress and sealed letter were already verified earlier.
+- ✅ **P1-V3 iOS shared compile** — currently passes.
 
 ---
 
-## 4. Work in progress (uncommitted at this snapshot)
+## 4. Uncommitted changes (important for hand-off)
 
-The working tree contains the complete journey-upgrade changeset. It is
-implemented, compiles, and was visually verified on Android, but it is **not
-committed yet** (deliberately, until the P0 verification below is done).
+The journey-upgrade changeset is in the working tree and **not committed**
+(except `PLAN.md` / `PROGRESS.md`, which are being updated now). If the session
+ends, this is the state to preserve.
 
-Modified (tracked):
+**Modified (tracked):**
 - `README.md`, `docs/SUPABASE_SETUP.md`
 - `androidApp/build.gradle.kts`, `androidApp/src/main/AndroidManifest.xml`,
   `androidApp/src/main/kotlin/com/mailventure/app/MainActivity.kt`
 - `desktopApp/build.gradle.kts`
-- `shared/src/androidMain/.../SessionStore.android.kt`
+- `shared/src/androidMain/.../data/auth/SessionStore.android.kt`
 - `shared/src/commonMain/.../App.kt`, `AppContainer.kt`,
   `data/LetterRepository.kt`, `data/auth/SessionStore.kt`,
   `data/remote/Dto.kt`, `data/remote/RemoteLetterRepository.kt`,
@@ -172,10 +183,10 @@ Modified (tracked):
   `ui/MailventureApp.kt`, `ui/MailventureRoot.kt`, `ui/auth/AuthScreens.kt`,
   `ui/home/HomeScreen.kt`, `ui/map/JourneyScreen.kt`, `ui/map/WorldMap.kt`,
   `util/Formatting.kt`
-- `shared/src/desktopMain/.../SessionStore.desktop.kt`
-- `shared/src/iosMain/.../SessionStore.ios.kt`
+- `shared/src/desktopMain/.../data/auth/SessionStore.desktop.kt`
+- `shared/src/iosMain/.../data/auth/SessionStore.ios.kt`
 
-New (untracked):
+**New (untracked):**
 - `desktopApp/src/demo/`
 - `docs/DEMO_SETUP.md`
 - `shared/src/androidMain/.../data/NotificationStore.android.kt`
@@ -203,139 +214,77 @@ New (untracked):
 - `supabase/migrations/0002_journey_events.sql`
 - `tools/build_journey_places.py`
 - `tools/build_world_atlas.py`
-- `PLAN.md`, `PROGRESS.md` (this step)
 
-> Note: `desktopApp/bin/` exists locally but is ignored by `.gitignore`.
-
----
-
-## 5. Not done / blocked
-
-### Blocked on the user
-- **Apply `0002_journey_events.sql`** in the production Supabase SQL editor.
-  There is no Supabase CLI or service-role credential locally. Until then the
-  event table/function do not exist and the app intentionally falls back to
-  local deterministic events.
-- **Desktop visual verification** of the latest map/diary/notifications UI
-  (macOS screenshot/accessibility automation is blocked in this environment).
-- **Production two-device E2E**: create/confirm the Android and Desktop test
-  accounts, send a letter, confirm the seal, watch the journey and compare the
-  diaries.
-- After-arrival verification needs either the real wait or explicit approval to
-  move only the test letter's `journey_end` in the SQL editor.
-- **Demo project**: create the second free Supabase project, fill the blank
-  `DemoBackend.URL` / `ANON_KEY`, then test the one-tap demo.
-
-### Not implemented
-- Remote push notifications (FCM). Only the in-app feed exists.
-- Offline write queueing for composed letters.
-- Android release signing / Play-ready build.
-- iOS build and run (no Xcode).
-- Localization.
+> `desktopApp/bin/` exists locally but is ignored by `.gitignore`.
 
 ---
 
-## 6. Known bugs and limitations
+## 5. Known bugs and limitations
 
-1. **Production events table missing.** `journey_events` returns `PGRST205`.
-   The diary is local-only right now; both participants generate their own
-   identical copy. Apply `0002` to persist one shared copy.
-2. **Recipient cannot write events by design.** `sync_journey_events` rejects
-   non-senders. The recipient reads the sender's rows, with a local fallback
-   until they exist. This is intentional anti-tampering, not a bug.
-3. **Event sync is best-effort.** Failures never hide letters; retries pause for
-   2 minutes. A permanently missing migration means events are never persisted.
-4. **Unread badge is timestamp-based.** On a fresh install with old delivered
-   letters, the badge can show a large historical count until the feed is opened.
-5. **Desktop not visually re-verified** for this changeset.
-6. **iOS unverified.**
-7. **Demo backend blank**, so `runDemo`/`installDemoDebug` cannot deliver real
-   demo letters yet.
-8. **Deprecation warnings** from Compose/Kotlin time APIs remain (non-blocking).
-9. **Test accounts from earlier sessions still exist** in production; deletion
-   awaits user approval.
+1. **Messenger jumps** between clock ticks (`P1-M1`).
+2. **Route is thin** and hard to follow over land (`P1-M2`).
+3. **No rest-break event type** (`P1-E1`).
+4. **No coverage guarantee** for events on short/repeated-country routes
+   (`P1-E7`).
+5. **Notifications are not letter-centric** (`P1-N1`).
+6. **Badge first-run** can count all historical events (`P1-N3`).
+7. **Diary sorts by sequence**, not `eventAt` (`P1-D3`).
+8. **No day grouping** in the diary (`P1-D5`).
+9. **No auto-unseal** when a letter arrives while open (`P1-U2`).
+10. **No pre-send distance/duration preview** (`P1-U1`).
+11. **Production `journey_events` missing** — intentional until Phase 3.
+12. **`0002` does not allow REST** — must be updated before Phase 3.
+13. **Remote push** not implemented (out of scope for now).
+14. **iOS unverified** (no Xcode).
+15. **Demo backend blank** (Phase 2).
+16. Compiler deprecation warnings remain (non-blocking).
 
----
-
-## 7. Important technical decisions
-
-- **Server owns time.** `create_letter()` computes `journey_start`/`journey_end`
-  from city coordinates, transport, personality and adventure; the client never
-  sends them.
-- **Events are deterministic and server-clocked.** The sender posts the list;
-  `sync_journey_events()` recomputes `event_at` from progress, validates
-  membership, ignores client timestamps, and de-duplicates by
-  `(letter_id, event_key)` / `(letter_id, sequence)`.
-- **Fallback first, persistence second.** If the events table/function is
-  unavailable, the app keeps the same deterministic local diary so the core
-  experience never breaks.
-- **Natural Earth is public domain.** Country and place data are bundled and
-  regenerable; generated files are checked in.
-- **Demo isolation.** Separate free project, separate Android app id, separate
-  Desktop entry point, demo-only SQL outside `migrations/`. Production
-  durations and data are untouched.
-- **Zero-cost.** Only permanently free tiers; no billing details.
+Resolved / not bugs:
+- Desktop is **not** untested. Madrid → London map, route, progress and sealed
+  letter were verified earlier. Only the newest changes need checking.
+- The recipient cannot write events; that is deliberate anti-tampering.
 
 ---
 
-## 8. Exact next task
+## 6. Exact next action
 
-**Apply the server-side journal to production and verify it.**
+**P1-M1 — make the messenger move smoothly along the route.**
 
-1. Open the Supabase dashboard for the production project
-   (`semuomsckffowaqjyyun`, configured in
-   `shared/src/commonMain/.../data/remote/SupabaseConfig.kt`).
-2. SQL Editor → paste and run
-   [`supabase/migrations/0002_journey_events.sql`](supabase/migrations/0002_journey_events.sql).
-3. Re-run the read-only probes:
-   - `GET /rest/v1/journey_events?select=id&limit=1` should return `200 []`,
-     not `PGRST205`.
-   - The RPC `sync_journey_events` should exist.
-4. Sign in on Android and Desktop with the two production test accounts, open
-   the existing Madrid → London letter, and confirm both diaries match.
-5. Confirm only one row per `(letter_id, event_key)` exists.
-6. Then commit and push the journey-upgrade changeset.
+Implementation notes for the next session:
+- Root cause: `WorldMap` receives a coarse `nowEpochMillis` tick from
+  `rememberNow` (10 s production, 1 s demo) and draws at
+  `letter.progressAt(nowEpochMillis)`.
+- Add a frame-driven/interpolated progress so the marker glides between ticks,
+  while still converging on the true wall-clock position.
+- **Cache the projected country and route paths** so a 60 fps animation does not
+  re-tessellate 177 countries × 6,237 points every frame. Rebuild the cache only
+  when the viewport or camera changes.
+- Keep the messenger on the polyline (use `route.positionAt`), keep the bearing
+  correct, and keep seam copies working.
+- Add a small unit test for any new pure interpolation helper.
+- Files: `ui/map/WorldMap.kt`, `ui/map/MapCamera.kt` (if a helper belongs there),
+  `ui/map/JourneyScreen.kt` / `ui/home/HomeScreen.kt` call sites,
+  `shared/src/commonTest/.../ui/map/`.
+- After this task: run the quality gates, visually check Android, commit code +
+  docs, push.
+
+Then continue with `P1-M2` route clarity, `P1-M3` labels/detail, `P1-M4`
+navigation, `P1-E1` REST events, `P1-N1` notification wording, `P1-D1/D5` diary
+redesign, `P1-U*` UX, and finally `P1-V*` verification.
 
 ---
 
-## 9. Continuation notes
+## 7. How to resume
 
-### Repository and branches
-- Local and remote `main` were at `a703afe` before this documentation commit.
-- Always `git fetch` and compare with `origin/main` before committing/pushing.
-- Do not discard uncommitted work from a teammate.
-
-### Key files
-| Concern | File |
-|---|---|
-| App wiring / navigation | `shared/src/commonMain/.../ui/MailventureApp.kt` |
-| Root gate / polling | `shared/src/commonMain/.../ui/MailventureRoot.kt` |
-| Config / demo switch | `shared/src/commonMain/.../AppConfig.kt` |
-| Production keys | `shared/src/commonMain/.../data/remote/SupabaseConfig.kt` |
-| `create_letter` | `supabase/migrations/0001_init.sql` |
-| Events schema/sync | `supabase/migrations/0002_journey_events.sql` |
-| Demo fast journey | `supabase/demo/0001_demo.sql` |
-| Route planning | `shared/src/commonMain/.../domain/JourneyRoute.kt` |
-| Event generation | `shared/src/commonMain/.../domain/JourneyEventGenerator.kt` |
-| Event merge/fallback | `shared/src/commonMain/.../data/remote/RemoteLetterRepository.kt` |
-| Map rendering | `shared/src/commonMain/.../ui/map/WorldMap.kt` |
-| Camera math | `shared/src/commonMain/.../ui/map/MapCamera.kt` |
-| Atlas parsing | `shared/src/commonMain/.../ui/map/WorldAtlas.kt` |
-| Diary UI | `shared/src/commonMain/.../ui/map/JourneyScreen.kt` |
-| Updates feed | `shared/src/commonMain/.../ui/notifications/NotificationsScreen.kt` |
-| Atlas generator | `tools/build_world_atlas.py` |
-| Places generator | `tools/build_journey_places.py` |
-
-### Regeneration commands
 ```bash
-# Atlas (downloads Natural Earth 1:110m countries itself)
-python3 tools/build_world_atlas.py
-
-# Places (needs ne_50m_populated_places.geojson + ne_110m_admin_0_countries.geojson)
-python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
+cd /Users/simonageorgiana/AndroidStudioProjects/Mailventure
+git fetch origin
+git status --short
+git log --oneline -3
 ```
 
-### Verification commands
+Quality gates:
+
 ```bash
 ./gradlew :shared:desktopTest
 ./gradlew :androidApp:assembleDebug
@@ -343,19 +292,48 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 ./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin
 ```
 
-### Security reminders
-- Never commit the `service_role` key, passwords or tokens.
-- The publishable/anon key is public and safe; RLS is the boundary.
-- Keep `supabase/demo/0001_demo.sql` out of `supabase/migrations/`.
-- Do not modify production journey durations or existing production data for the
-  video.
+Android install/run (emulator):
+
+```bash
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+adb shell am force-stop com.mailventure.app
+adb shell monkey -p com.mailventure.app -c android.intent.category.LAUNCHER 1
+```
+
+### Key files
+| Concern | File |
+|---|---|
+| App wiring / navigation | `ui/MailventureApp.kt` |
+| Root gate / polling | `ui/MailventureRoot.kt` |
+| Map rendering | `ui/map/WorldMap.kt` |
+| Camera math | `ui/map/MapCamera.kt` |
+| Atlas parsing | `ui/map/WorldAtlas.kt` |
+| Route planning | `domain/JourneyRoute.kt` |
+| Event generation | `domain/JourneyEventGenerator.kt` |
+| Diary UI | `ui/map/JourneyScreen.kt` |
+| Notifications UI | `ui/notifications/NotificationsScreen.kt` |
+| Notification state | `data/NotificationStore.kt` + platform actuals |
+| Updates ordering | `domain/JourneyUpdates.kt` |
+| Compose flow | `ui/compose/ComposeLetterScreen.kt` |
+| Home | `ui/home/HomeScreen.kt` |
+| Event wire types | `model/JourneyEvent.kt`, `data/remote/Dto.kt` |
+| Production schema | `supabase/migrations/0001_init.sql` |
+| Events schema (pending) | `supabase/migrations/0002_journey_events.sql` |
+| Demo fast journey | `supabase/demo/0001_demo.sql` |
+
+### Regeneration
+```bash
+python3 tools/build_world_atlas.py
+python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
+```
 
 ---
 
-## 10. Session history
+## 8. Session history
 
 | Date | Work |
 |---|---|
 | 2026-12-04 | Live Supabase connection, two-user delivery, sealed content verified |
-| 2026-12-05 | Demo scaffolding; map geography (Natural Earth); realistic routes; events/diary/notifications groundwork; Android visual verification; tests |
-| 2026-12-06 | Full project inspection; confirmed `journey_events` missing in production; added `PLAN.md` and `PROGRESS.md`; committed only the documentation |
+| 2026-12-05 | Demo scaffolding; Natural Earth atlas; realistic routes; events/diary/notifications groundwork; Android visual verification; tests |
+| 2026-12-06 (1) | Full inspection; confirmed `journey_events` missing in production; added initial `PLAN.md` and `PROGRESS.md` (commit `123c952`) |
+| 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps; this checkpoint |
