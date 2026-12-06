@@ -105,10 +105,10 @@ Goal: updates read like real postcards from the road and always match the map.
 
 | ID | Task | Current reality | Status |
 |---|---|---|---|
-| P1-N1 | **Meaningful, letter-centric wording** | Feed shows the raw event title (e.g. “A stop in Paris”) plus a route meta line. It does not say “Your letter stopped in Paris”. | 🟡 Needs polish |
+| P1-N1 | **Meaningful, letter-centric wording** | Done: `formatUpdateHeadline()` turns raw events into letter-centric copy (“Your letter stopped in Paris”, “Ada's letter arrived in London”, etc.), adapted for inbox and outbox. | 🟢 Done |
 | P1-N2 | **Consistency with the journey** | Feed and diary use the same deterministic events. | 🟢 Done |
-| P1-N3 | **Unread badge correctness** | Last-seen timestamp is persisted and cleared when the feed opens. On a fresh install the badge can count all historical events. No tests. | 🟡 Needs polish + tests |
-| P1-N4 | **Feed polish** | Newest-first list, per-letter key, tap opens journey. No grouping, relative time or “all caught up” state. | 🟡 Needs polish |
+| P1-N3 | **Unread badge correctness** | Done: `countUnreadUpdates()` uses a 24h window on fresh install (`lastSeen == 0`) so old history doesn't flood the badge, clears on open, and is covered by unit tests. | 🟢 Done |
+| P1-N4 | **Feed polish** | Done: grouped by day (`Today` / `Yesterday` / date), relative + clock timestamps, letter-centric headlines, and an “all caught up” footer. | 🟢 Done |
 
 Acceptance criteria:
 - Messages such as “Your letter stopped in Paris”, “Your letter crossed into
@@ -216,8 +216,8 @@ Only after Phase 1 and Phase 2.
 | Smooth messenger movement | ✅ Done (frame-clock sampling) |
 | Rest-break events | ✅ Done (`JourneyEventType.REST` + `0002` contract file) |
 | Event coverage guarantees | ✅ Done (rest breaks + long-haul weather + tests) |
-| Letter-centric notification copy | 🟡 Needs polish |
-| Unread badge tests / first-run | 🟡 Needs polish |
+| Letter-centric notification copy | ✅ Done (outbox/inbox headlines + day grouping) |
+| Unread badge tests / first-run | ✅ Done (24h fresh-install window + unit tests) |
 | Diary redesign + day grouping | 🟡 Needs work |
 | Compose pre-send estimate | 🟡 Needs polish |
 | Auto-unseal on arrival | 🟡 Needs polish |

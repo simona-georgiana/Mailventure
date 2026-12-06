@@ -3,9 +3,14 @@ package com.mailventure.app
 import com.mailventure.app.data.Cities
 import com.mailventure.app.domain.JourneyEventGenerator
 import com.mailventure.app.domain.RoutePlanner
+import com.mailventure.app.domain.countUnreadUpdates
+import com.mailventure.app.domain.formatUpdateHeadline
 import com.mailventure.app.domain.journeyUpdates
 import com.mailventure.app.model.AdventureLevel
+import com.mailventure.app.model.JourneyEvent
 import com.mailventure.app.model.JourneyEventType
+import com.mailventure.app.model.JourneyUpdate
+import com.mailventure.app.util.formatRelativeTime
 import com.mailventure.app.model.Letter
 import com.mailventure.app.model.LetterBox
 import com.mailventure.app.model.Personality
@@ -155,6 +160,83 @@ class JourneyEventTest {
             events.count { it.type == JourneyEventType.REST } >= 2,
             "Long intercontinental journey should include at least two rest breaks",
         )
+    }
+
+    @Test
+    fun updateHeadlinesAreLetterCentricForOutboxAndInbox() {
+        val outbox = letter(id = "outbox-1")
+        val inbox = outbox.copy(box = LetterBox.INBOX, senderName = "Ada")
+        val stopEvent = JourneyEvent(
+            key = "stop-0",
+            sequence = 1,
+            type = JourneyEventType.CITY_STOP,
+            title = "A stop in Paris",
+            narrative = "Stopped in Paris.",
+            placeName = "Paris",
+            country = "France",
+            latitude = 48.8566,
+            longitude = 2.3522,
+            progress = 0.5f,
+            eventAtEpochMillis = outbox.journeyStartEpochMillis + 60_000L,
+        )
+        val borderEvent = stopEvent.copy(
+            key = "border-0",
+            type = JourneyEventType.BORDER,
+            placeName = "France",
+            country = "France",
+        )
+        val arrivalEvent = stopEvent.copy(
+            key = "arrival",
+            type = JourneyEventType.ARRIVAL,
+            placeName = "London",
+            country = "United Kingdom",
+        )
+
+        assertEquals("Your letter stopped in Paris", formatUpdateHeadline(JourneyUpdate(outbox, stopEvent)))
+        assertEquals("Ada's letter stopped in Paris", formatUpdateHeadline(JourneyUpdate(inbox, stopEvent)))
+        assertEquals("Your letter crossed into France", formatUpdateHeadline(JourneyUpdate(outbox, borderEvent)))
+        assertEquals("Your letter arrived in London", formatUpdateHeadline(JourneyUpdate(outbox, arrivalEvent)))
+    }
+
+    @Test
+    fun unreadBadgeIgnoresOldHistoryOnFirstRunAndClearsAfterSeen() {
+        val now = 1_700_200_000_000L
+        val oldTime = now - 3L * 24L * 60L * 60L * 1000L // 3 days ago
+        val recentTime = now - 2L * 60L * 60L * 1000L // 2 hours ago
+        val subject = letter(id = "badge-test", start = oldTime, end = now)
+        val oldEvent = JourneyEvent(
+            key = "old",
+            sequence = 0,
+            type = JourneyEventType.DEPARTURE,
+            title = "Departed",
+            narrative = "Left.",
+            placeName = "Madrid",
+            country = "Spain",
+            latitude = 40.4,
+            longitude = -3.7,
+            progress = 0f,
+            eventAtEpochMillis = oldTime,
+        )
+        val recentEvent = oldEvent.copy(
+            key = "recent",
+            sequence = 1,
+            type = JourneyEventType.CITY_STOP,
+            eventAtEpochMillis = recentTime,
+        )
+        val updates = listOf(JourneyUpdate(subject, recentEvent), JourneyUpdate(subject, oldEvent))
+
+        // Fresh install (lastSeen = 0): only recent 24h update counts, not 3-day-old history.
+        assertEquals(1, countUnreadUpdates(updates, lastSeenEpochMillis = 0L, nowEpochMillis = now))
+        // After opening feed (markSeen = now): badge clears to 0.
+        assertEquals(0, countUnreadUpdates(updates, lastSeenEpochMillis = now, nowEpochMillis = now))
+        // When a newer update arrives after lastSeen: badge counts it.
+        val futureNow = now + 10L * 60L * 1000L
+        val newerEvent = recentEvent.copy(key = "newer", sequence = 2, eventAtEpochMillis = now + 5L * 60L * 1000L)
+        val withNewer = listOf(JourneyUpdate(subject, newerEvent)) + updates
+        assertEquals(1, countUnreadUpdates(withNewer, lastSeenEpochMillis = now, nowEpochMillis = futureNow))
+
+        assertEquals("Just now", formatRelativeTime(now - 10_000L, now))
+        assertEquals("2h ago", formatRelativeTime(recentTime, now))
     }
 
     @Test

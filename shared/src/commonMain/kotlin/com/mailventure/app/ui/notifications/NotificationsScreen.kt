@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,8 +18,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.mailventure.app.design.EmptyState
 import com.mailventure.app.design.MvColors
@@ -29,9 +32,11 @@ import com.mailventure.app.design.ScreenHeader
 import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.design.journeyEventColor
 import com.mailventure.app.design.journeyEventLabel
+import com.mailventure.app.domain.formatUpdateHeadline
 import com.mailventure.app.model.JourneyUpdate
-import com.mailventure.app.util.formatEventDate
+import com.mailventure.app.util.formatDayGroupLabel
 import com.mailventure.app.util.formatEventTime
+import com.mailventure.app.util.formatRelativeTime
 
 /**
  * The in-app notification feed: every stop, delay, approach and arrival from
@@ -40,14 +45,21 @@ import com.mailventure.app.util.formatEventTime
 @Composable
 fun NotificationsScreen(
     updates: List<JourneyUpdate>,
+    nowEpochMillis: Long,
     onBack: () -> Unit,
     onOpenLetter: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val grouped = remember(updates, nowEpochMillis) {
+        updates.groupBy { formatDayGroupLabel(it.event.eventAtEpochMillis, nowEpochMillis) }
+            .entries
+            .toList()
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
             ScreenHeader(
@@ -55,7 +67,7 @@ fun NotificationsScreen(
                 subtitle = if (updates.isEmpty()) {
                     "The road is quiet for now."
                 } else {
-                    "Every stop, delay and arrival from your letters."
+                    "Postcards from the road for every letter in motion."
                 },
                 onBack = onBack,
             )
@@ -66,16 +78,48 @@ fun NotificationsScreen(
                 EmptyState(
                     icon = MvIconKind.BELL,
                     title = "No updates yet",
-                    body = "When a messenger stops, meets someone or arrives, " +
+                    body = "When a messenger stops, rests, crosses a border or arrives, " +
                         "the story appears here for both of you.",
                 )
             }
         } else {
-            items(updates, key = { "${it.letter.id}:${it.event.key}" }) { update ->
-                UpdateCard(
-                    update = update,
-                    onClick = { onOpenLetter(update.letter.id) },
-                )
+            grouped.forEach { (dayLabel, dayUpdates) ->
+                item(key = "day-$dayLabel") {
+                    SectionLabel(
+                        text = dayLabel,
+                        color = MvColors.InkSoft,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                items(dayUpdates, key = { "${it.letter.id}:${it.event.key}" }) { update ->
+                    UpdateCard(
+                        update = update,
+                        nowEpochMillis = nowEpochMillis,
+                        onClick = { onOpenLetter(update.letter.id) },
+                    )
+                }
+            }
+            item(key = "all-caught-up") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MvIcon(
+                        kind = MvIconKind.COMPASS,
+                        size = 15.dp,
+                        tint = MvColors.SandDeep,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "You're all caught up on the road.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MvColors.InkSoft,
+                        fontStyle = FontStyle.Italic,
+                    )
+                }
             }
         }
     }
@@ -84,10 +128,16 @@ fun NotificationsScreen(
 @Composable
 private fun UpdateCard(
     update: JourneyUpdate,
+    nowEpochMillis: Long,
     onClick: () -> Unit,
 ) {
     val event = update.event
     val accent = journeyEventColor(event.type)
+    val headline = remember(update) { formatUpdateHeadline(update) }
+    val relativeTime = remember(event.eventAtEpochMillis, nowEpochMillis) {
+        "${formatRelativeTime(event.eventAtEpochMillis, nowEpochMillis)} · " +
+            formatEventTime(event.eventAtEpochMillis)
+    }
     Postcard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(12.dp)) {
@@ -100,15 +150,14 @@ private fun UpdateCard(
             SectionLabel(journeyEventLabel(event.type), color = accent)
             Spacer(Modifier.weight(1f))
             Text(
-                text = "${formatEventDate(event.eventAtEpochMillis)} · " +
-                    formatEventTime(event.eventAtEpochMillis),
+                text = relativeTime,
                 style = MaterialTheme.typography.labelSmall,
                 color = MvColors.InkSoft,
             )
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = event.title,
+            text = headline,
             style = MaterialTheme.typography.titleMedium,
             color = MvColors.Ink,
         )

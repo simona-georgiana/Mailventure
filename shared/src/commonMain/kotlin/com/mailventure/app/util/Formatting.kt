@@ -57,6 +57,40 @@ fun formatEventTime(epochMillis: Long): String {
     return "$hour:$minute"
 }
 
+/**
+ * Formats a human-friendly relative timestamp for notifications and diary headers,
+ * falling back to the short local date for older moments.
+ */
+fun formatRelativeTime(eventEpochMillis: Long, nowEpochMillis: Long): String {
+    val delta = (nowEpochMillis - eventEpochMillis).coerceAtLeast(0L)
+    val minute = 60_000L
+    val hour = 60L * minute
+    val day = 24L * hour
+    return when {
+        delta < minute -> "Just now"
+        delta < hour -> "${delta / minute}m ago"
+        delta < day -> "${delta / hour}h ago"
+        delta < 2L * day -> "Yesterday"
+        else -> formatEventDate(eventEpochMillis)
+    }
+}
+
+/**
+ * Groups events by local calendar day, returning "Today", "Yesterday" or the
+ * short local date (e.g. "5 Dec").
+ */
+fun formatDayGroupLabel(eventEpochMillis: Long, nowEpochMillis: Long): String {
+    val tz = TimeZone.currentSystemDefault()
+    val eventDate = Instant.fromEpochMilliseconds(eventEpochMillis).toLocalDateTime(tz).date
+    val today = Instant.fromEpochMilliseconds(nowEpochMillis).toLocalDateTime(tz).date
+    val diffDays = today.toEpochDays() - eventDate.toEpochDays()
+    return when (diffDays) {
+        0L -> "Today · ${formatEventDate(eventEpochMillis)}"
+        1L -> "Yesterday · ${formatEventDate(eventEpochMillis)}"
+        else -> formatEventDate(eventEpochMillis)
+    }
+}
+
 fun initials(name: String): String {
     val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     if (parts.isEmpty()) return "?"

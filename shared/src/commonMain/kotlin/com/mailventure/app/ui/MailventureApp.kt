@@ -45,6 +45,7 @@ import com.mailventure.app.design.MvIcon
 import com.mailventure.app.design.MvIconKind
 import com.mailventure.app.design.PaperBackground
 import com.mailventure.app.design.ScreenHeader
+import com.mailventure.app.domain.countUnreadUpdates
 import com.mailventure.app.domain.journeyUpdates
 import com.mailventure.app.model.Profile
 import com.mailventure.app.ui.compose.ComposeLetterScreen
@@ -135,7 +136,9 @@ fun MailventureApp(
         journeyUpdates(letters, nowEpochMillis)
     }
     var lastSeenUpdate by remember { mutableStateOf(notificationStore.lastSeenEpochMillis()) }
-    val unreadUpdates = updates.count { it.event.eventAtEpochMillis > lastSeenUpdate }
+    val unreadUpdates = remember(updates, lastSeenUpdate, nowEpochMillis) {
+        countUnreadUpdates(updates, lastSeenUpdate, nowEpochMillis)
+    }
 
     LaunchedEffect(current, nowEpochMillis, updates.size) {
         if (current == Screen.Notifications) {
@@ -217,6 +220,7 @@ fun MailventureApp(
 
                             Screen.Notifications -> NotificationsScreen(
                                 updates = updates,
+                                nowEpochMillis = nowEpochMillis,
                                 onBack = { navigator.back() },
                                 onOpenLetter = { navigator.open(Screen.Journey(it)) },
                             )

@@ -65,7 +65,7 @@ Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 55 tests / 10 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 57 tests / 10 classes, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
 | `./gradlew :shared:compileKotlinIosSimulatorArm64` | ⏭️ Skipped on Windows host (macOS required; no iOS-specific files modified) |
@@ -152,14 +152,17 @@ Relevant files: `model/JourneyEvent.kt`, `domain/JourneyEventGenerator.kt` (497)
 `design/JourneyEventStyle.kt`, `data/remote/Dto.kt`,
 `supabase/migrations/0002_journey_events.sql`, `JourneyEventTest.kt`.
 
-### P1-N — Notifications
-- 🟡 **P1-N1 Wording** — feed shows the raw event title (e.g. “A stop in Paris”)
-  and a route meta line. It does not read as a letter update.
+### P1-N — Notifications (complete)
+- 🟢 **P1-N1 Wording** — `formatUpdateHeadline()` produces letter-centric
+  headlines (“Your letter stopped in Paris”, “Ada's letter arrived in London”)
+  for all 10 event types, adapted for outbox and inbox.
 - 🟢 **P1-N2 Consistency** — feed and diary share the same events.
-- 🟡 **P1-N3 Badge** — persisted last-seen works and clears on open, but a fresh
-  install can count all historical events. No unit tests.
-- 🟡 **P1-N4 Feed polish** — newest-first, per-letter key, tap opens journey. No
-  grouping, relative time or “all caught up” state.
+- 🟢 **P1-N3 Badge** — `countUnreadUpdates()` uses a 24h window on fresh
+  install (`lastSeen == 0`) so historical events don't flood the badge, clears
+  on open, and is covered by unit tests in `JourneyEventTest`.
+- 🟢 **P1-N4 Feed polish** — day grouping (`Today` / `Yesterday` / date),
+  relative + wall-clock timestamps, and a vintage “You're all caught up on the
+  road.” footer.
 
 Relevant files: `ui/notifications/NotificationsScreen.kt`,
 `domain/JourneyUpdates.kt`, `model/JourneyUpdate.kt`,
@@ -405,4 +408,5 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (3) | **P1-M1 done** (`df6296b`): frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
 | 2026-12-06 (4) | **Map readability pass** (`fe8eb8e`): upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
 | 2026-12-06 (5) | **P1-M complete** (`d6c287e`, local): added compact vintage `Travelled` / `To come` route legend with `LabelPlacer` reservation (`P1-M2`), in-transit current-position label on terracotta plate (`P1-M4`), double-tap zoom + `Route` focus button + zoom indicator + smooth 220 ms button/double-tap camera transitions (`P1-M5`), and Home featured map route auto-focus (`P1-M8`); 53 tests pass, Android & Desktop builds green |
-| 2026-12-06 (6) | **P1-E complete** (local): added `JourneyEventType.REST`, rest-break and long-haul weather coverage guarantees, place-aware weather narratives, updated `0002_journey_events.sql` (unapplied), and added unit tests; 55 tests pass |
+| 2026-12-06 (6) | **P1-E complete** (`fa98ed9`, local): added `JourneyEventType.REST`, rest-break and long-haul weather coverage guarantees, place-aware weather narratives, updated `0002_journey_events.sql` (unapplied), and added unit tests; 55 tests pass |
+| 2026-12-06 (7) | **P1-N complete** (local): letter-centric notification headlines (`formatUpdateHeadline`), first-run 24h unread badge window (`countUnreadUpdates`) + unit tests, day grouping, relative timestamps, and "all caught up" footer; 57 tests pass |
