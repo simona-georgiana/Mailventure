@@ -119,6 +119,45 @@ class JourneyEventTest {
     }
 
     @Test
+    fun mediumJourneyIncludesRestBreakStopsBordersAndChronologicalTimestamps() {
+        val subject = letter(
+            id = "coverage-madrid-london",
+            transport = Transport.TRAIN,
+            personality = Personality.REGULAR,
+            adventureLevel = AdventureLevel.CALM,
+        )
+        val events = JourneyEventGenerator.generateFor(subject)
+        val types = events.map { it.type }
+
+        assertEquals(JourneyEventType.DEPARTURE, events.first().type)
+        assertEquals(JourneyEventType.ARRIVAL, events.last().type)
+        assertTrue(types.contains(JourneyEventType.REST), "Medium journey should include a rest break")
+        assertTrue(types.count { it == JourneyEventType.CITY_STOP } >= 2, "Expected at least 2 city stops")
+        assertTrue(types.contains(JourneyEventType.BORDER), "International route should include border crossings")
+        assertTrue(types.contains(JourneyEventType.APPROACH), "Journey should include approach")
+
+        // Keys must be unique and timestamps non-decreasing inside the window.
+        assertEquals(events.size, events.map { it.key }.toSet().size)
+        val times = events.map { it.eventAtEpochMillis }
+        assertEquals(times.sorted(), times)
+    }
+
+    @Test
+    fun longJourneyIncludesTwoRestBreaksAndWireParsesRest() {
+        assertEquals(JourneyEventType.REST, JourneyEventType.fromWireName("REST"))
+        val subject = letter(id = "long-haul").copy(
+            origin = Cities.london,
+            destination = Cities.newYork,
+            transport = Transport.AIRPLANE,
+        )
+        val events = JourneyEventGenerator.generateFor(subject)
+        assertTrue(
+            events.count { it.type == JourneyEventType.REST } >= 2,
+            "Long intercontinental journey should include at least two rest breaks",
+        )
+    }
+
+    @Test
     fun everyGeneratedEventFitsTheServerLimits() {
         val routes = listOf(
             Cities.madrid to Cities.london,

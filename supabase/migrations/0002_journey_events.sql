@@ -33,6 +33,7 @@ create table if not exists public.journey_events (
             'DEPARTURE',
             'CITY_STOP',
             'CAFE',
+            'REST',
             'MEETING',
             'WEATHER',
             'BORDER',
@@ -159,7 +160,7 @@ begin
             raise exception 'Invalid event sequence.';
         end if;
         if v_type not in (
-            'DEPARTURE', 'CITY_STOP', 'CAFE', 'MEETING', 'WEATHER',
+            'DEPARTURE', 'CITY_STOP', 'CAFE', 'REST', 'MEETING', 'WEATHER',
             'BORDER', 'DELAY', 'APPROACH', 'ARRIVAL'
         ) then
             raise exception 'Unknown event type.';

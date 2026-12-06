@@ -145,17 +145,58 @@ object JourneyEventGenerator {
             }
         }
 
-        if (shouldFaceWeather(letter)) {
+        // Rest breaks: guaranteed on medium/long journeys (and on longer
+        // routes, a second quiet pause further down the road).
+        val shouldRest = route.distanceKm >= 150.0 ||
+            letter.adventureLevel != AdventureLevel.CALM ||
+            letter.personality == Personality.DAYDREAMER
+        if (shouldRest) {
+            val restProgress = restBreakProgress(letter, stops, index = 0)
+            val restPoint = route.positionAt(restProgress)
+            val restCountry = countryAtProgress(anchors, anchorProgress, restProgress)
+            val restPlace = restPlaceName(letter, stops, restProgress, restCountry)
+            drafts += Draft(
+                key = "rest-0",
+                type = JourneyEventType.REST,
+                progress = restProgress,
+                title = restTitle(letter, restPlace),
+                narrative = restNarrative(letter, restPlace, restCountry),
+                placeName = restPlace,
+                country = restCountry,
+                latitude = restPoint.latitude,
+                longitude = normalizeLongitude(restPoint.longitude),
+            )
+        }
+        if (route.distanceKm >= 2500.0) {
+            val secondRestProgress = restBreakProgress(letter, stops, index = 1)
+            val restPoint = route.positionAt(secondRestProgress)
+            val restCountry = countryAtProgress(anchors, anchorProgress, secondRestProgress)
+            val restPlace = restPlaceName(letter, stops, secondRestProgress, restCountry)
+            drafts += Draft(
+                key = "rest-1",
+                type = JourneyEventType.REST,
+                progress = secondRestProgress,
+                title = restTitle(letter, restPlace),
+                narrative = restNarrative(letter, restPlace, restCountry),
+                placeName = restPlace,
+                country = restCountry,
+                latitude = restPoint.latitude,
+                longitude = normalizeLongitude(restPoint.longitude),
+            )
+        }
+
+        if (shouldFaceWeather(letter, route.distanceKm)) {
             val progress = (0.35 + roll(letter.id, "weather-progress") * 0.30).toFloat()
             val point = route.positionAt(progress)
             val country = countryAtProgress(anchors, anchorProgress, progress)
+            val place = weatherPlace(letter, stops, progress)
             drafts += Draft(
                 key = "weather",
                 type = JourneyEventType.WEATHER,
                 progress = progress,
                 title = weatherTitle(letter),
-                narrative = weatherNarrative(letter, country),
-                placeName = weatherPlace(letter, stops, progress),
+                narrative = weatherNarrative(letter, place, country),
+                placeName = place,
                 country = country,
                 latitude = point.latitude,
                 longitude = normalizeLongitude(point.longitude),
@@ -241,12 +282,13 @@ object JourneyEventGenerator {
         JourneyEventType.DEPARTURE -> 0
         JourneyEventType.CITY_STOP -> 1
         JourneyEventType.CAFE -> 2
-        JourneyEventType.MEETING -> 3
-        JourneyEventType.WEATHER -> 4
-        JourneyEventType.BORDER -> 5
-        JourneyEventType.DELAY -> 6
-        JourneyEventType.APPROACH -> 7
-        JourneyEventType.ARRIVAL -> 8
+        JourneyEventType.REST -> 3
+        JourneyEventType.MEETING -> 4
+        JourneyEventType.WEATHER -> 5
+        JourneyEventType.BORDER -> 6
+        JourneyEventType.DELAY -> 7
+        JourneyEventType.APPROACH -> 8
+        JourneyEventType.ARRIVAL -> 9
     }
 
     private fun shouldTakeCoffee(letter: Letter, index: Int): Boolean {
@@ -273,7 +315,10 @@ object JourneyEventGenerator {
         return roll(letter.id, "meeting-$index") < threshold
     }
 
-    private fun shouldFaceWeather(letter: Letter): Boolean {
+    private fun shouldFaceWeather(letter: Letter, distanceKm: Double): Boolean {
+        if (distanceKm >= 1200.0 && letter.adventureLevel != AdventureLevel.CALM) {
+            return true
+        }
         val base = when (letter.transport) {
             Transport.BOAT -> 0.80
             Transport.BICYCLE -> 0.45
@@ -367,6 +412,65 @@ object JourneyEventGenerator {
             "and I left with a better route and a lighter heart."
     }
 
+    private fun restBreakProgress(
+        letter: Letter,
+        stops: List<RouteWaypoint>,
+        index: Int,
+    ): Float {
+        val target = if (index == 0) {
+            (0.42 + roll(letter.id, "rest-0-progress") * 0.14).toFloat()
+        } else {
+            (0.68 + roll(letter.id, "rest-1-progress") * 0.14).toFloat()
+        }
+        val nearestStop = stops.minByOrNull { kotlin.math.abs(it.progress - target) }
+        return if (nearestStop != null && kotlin.math.abs(nearestStop.progress - target) < 0.08f) {
+            (nearestStop.progress + 0.02f).coerceIn(0.15f, 0.86f)
+        } else {
+            target.coerceIn(0.15f, 0.86f)
+        }
+    }
+
+    private fun restPlaceName(
+        letter: Letter,
+        stops: List<RouteWaypoint>,
+        progress: Float,
+        country: String,
+    ): String {
+        val nearest = nearestStopName(stops, progress)
+        if (nearest != null) return nearest
+        return when (letter.transport) {
+            Transport.BOAT -> "the quiet deck"
+            Transport.AIRPLANE -> "above the clouds"
+            else -> country
+        }
+    }
+
+    private fun restTitle(letter: Letter, placeName: String): String = when (letter.transport) {
+        Transport.WALKING -> "Resting boots near $placeName"
+        Transport.BICYCLE -> "A breather near $placeName"
+        Transport.BOAT -> "Quiet watch on deck"
+        Transport.AIRPLANE -> "A quiet stretch mid-flight"
+        else -> "A rest break in $placeName"
+    }
+
+    private fun restNarrative(letter: Letter, placeName: String, country: String): String {
+        val setting = when (letter.transport) {
+            Transport.WALKING -> "I found a shaded bench near $placeName, untied my boots and checked the seal."
+            Transport.BICYCLE -> "I leaned the bicycle against a stone wall near $placeName and drank some water."
+            Transport.CAR -> "I pulled into a quiet overlook near $placeName to stretch my legs and check the map."
+            Transport.TRAIN -> "I watched $country slide past the window near $placeName while the carriage grew quiet."
+            Transport.BOAT -> "The sea settled into a gentle swell. I stepped out onto $placeName to catch my breath."
+            Transport.AIRPLANE -> "The cabin lights dimmed $placeName. I tucked the letter close and rested for a while."
+        }
+        val voice = when (letter.personality) {
+            Personality.RUSHER -> "Five minutes was enough — back on the move."
+            Personality.DAYDREAMER -> "I lingered a little longer than planned, listening to the afternoon."
+            Personality.CHATTERBOX -> "Even while resting I swapped travel tips with a fellow passenger."
+            Personality.REGULAR -> "A steady pause keeps both messenger and letter in good shape."
+        }
+        return "$setting $voice"
+    }
+
     private fun weatherTitle(letter: Letter): String = when (letter.transport) {
         Transport.BOAT -> "The sea turns"
         Transport.AIRPLANE -> "Turbulence above the clouds"
@@ -374,14 +478,17 @@ object JourneyEventGenerator {
         else -> "The weather turns"
     }
 
-    private fun weatherNarrative(letter: Letter, country: String): String {
-        val weather = when (letter.personality) {
-            Personality.DAYDREAMER -> "The light changed over $country and the rain turned the road to silver."
-            Personality.RUSHER -> "Rain, then wind, then more rain. I kept my head down and the letter dry."
-            Personality.CHATTERBOX -> "A shopkeeper in $country pulled me under an awning until the worst had passed."
-            Personality.REGULAR -> "A shower caught me in $country. I wrapped the letter in oilcloth and kept going."
+    private fun weatherNarrative(letter: Letter, placeName: String, country: String): String {
+        val where = when (placeName) {
+            "the open sea", "above the clouds", "the open road" -> "$placeName ($country)"
+            else -> "near $placeName in $country"
         }
-        return weather
+        return when (letter.personality) {
+            Personality.DAYDREAMER -> "The light shifted $where and a passing rain turned everything to silver."
+            Personality.RUSHER -> "Rain, then wind, then more rain $where. I kept my head down and the letter dry."
+            Personality.CHATTERBOX -> "Caught in a sudden shower $where, I ducked under an awning and waited it out with locals."
+            Personality.REGULAR -> "A sudden shower caught me $where. I wrapped the letter in oilcloth and pressed on."
+        }
     }
 
     private fun weatherPlace(letter: Letter, stops: List<RouteWaypoint>, progress: Float): String {

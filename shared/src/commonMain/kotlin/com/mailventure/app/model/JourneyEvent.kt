@@ -5,6 +5,7 @@ enum class JourneyEventType {
     DEPARTURE,
     CITY_STOP,
     CAFE,
+    REST,
     MEETING,
     WEATHER,
     BORDER,

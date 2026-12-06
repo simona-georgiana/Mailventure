@@ -8,6 +8,7 @@ fun journeyEventColor(type: JourneyEventType): Color = when (type) {
     JourneyEventType.DEPARTURE -> MvColors.Terracotta
     JourneyEventType.CITY_STOP -> MvColors.InkSoft
     JourneyEventType.CAFE -> MvColors.Gold
+    JourneyEventType.REST -> MvColors.Sea
     JourneyEventType.MEETING -> MvColors.Sage
     JourneyEventType.WEATHER -> MvColors.SeaDeep
     JourneyEventType.BORDER -> MvColors.TerracottaDark
@@ -20,6 +21,7 @@ fun journeyEventLabel(type: JourneyEventType): String = when (type) {
     JourneyEventType.DEPARTURE -> "Departure"
     JourneyEventType.CITY_STOP -> "Stop"
     JourneyEventType.CAFE -> "Coffee"
+    JourneyEventType.REST -> "Rest break"
     JourneyEventType.MEETING -> "Meeting"
     JourneyEventType.WEATHER -> "Weather"
     JourneyEventType.BORDER -> "Border"

@@ -80,16 +80,16 @@ moments.
 
 | ID | Task | Current reality | Status |
 |---|---|---|---|
-| P1-E1 | **Rest breaks** | No REST event type. The generator has DEPARTURE, CITY_STOP, CAFE, MEETING, WEATHER, BORDER, DELAY, APPROACH, ARRIVAL. | 🔴 Needs implementation |
+| P1-E1 | **Rest breaks** | Done: added `JourneyEventType.REST` with transport/personality-aware narratives, Sea accent colour, and "Rest break" label. | 🟢 Done |
 | P1-E2 | **Departure** | Implemented with transport/personality voice. | 🟢 Done |
 | P1-E3 | **Stops in cities** | Implemented from route waypoints (max 6). | 🟢 Done |
 | P1-E4 | **Border crossings** | Implemented between consecutive countries. | 🟢 Done |
-| P1-E5 | **Weather and delays** | Implemented, probabilistic by transport/personality/adventure. | 🟡 Needs better coverage guarantees |
+| P1-E5 | **Weather and delays** | Done: probabilistic by transport/personality/adventure, with guaranteed weather coverage on long journeys (≥1200 km, non-calm). | 🟢 Done |
 | P1-E6 | **Approach and arrival** | Implemented. | 🟢 Done |
-| P1-E7 | **Coverage guarantees** | Very short routes or repeated countries can produce few events; rest breaks are missing entirely. | 🔴 Needs implementation |
-| P1-E8 | **Narrative depth** | Several lines are generic; weather narrates by country rather than place. | 🟡 Needs polish |
-| P1-E9 | **Timing invariants** | Times are interpolated from progress and stay inside the journey; sorted by progress then type. | 🟢 Done; add tests |
-| P1-E10 | **Server contract for REST** | `0002_journey_events.sql` does not allow REST yet. It is unapplied, so it can be updated safely before Phase 3. | 🔴 Needs update |
+| P1-E7 | **Coverage guarantees** | Done: medium/long journeys (≥150 km) always include a rest break (≥2500 km include two); departure, stops, borders, approach and arrival are covered and tested. | 🟢 Done |
+| P1-E8 | **Narrative depth** | Done: rest-break narratives are transport- and personality-specific; weather narratives now reference the specific place/region as well as the country. | 🟢 Done |
+| P1-E9 | **Timing invariants** | Done: times are interpolated from progress, stay inside `[start, end]`, unique keys, chronological order; verified by unit tests. | 🟢 Done |
+| P1-E10 | **Server contract for REST** | Done: `0002_journey_events.sql` updated to accept `'REST'` in both table constraint and `sync_journey_events()` (file only, unapplied until Phase 3). | 🟢 Done |
 
 Acceptance criteria:
 - A medium/long journey includes departure, at least two city stops, a rest
@@ -214,8 +214,8 @@ Only after Phase 1 and Phase 2.
 | Realistic routes | ✅ Works; haloed route + vintage legend |
 | Collision-aware zoom labels | ✅ Done (cities, waypoints, countries, current position) |
 | Smooth messenger movement | ✅ Done (frame-clock sampling) |
-| Rest-break events | 🔴 Not implemented |
-| Event coverage guarantees | 🔴 Not implemented |
+| Rest-break events | ✅ Done (`JourneyEventType.REST` + `0002` contract file) |
+| Event coverage guarantees | ✅ Done (rest breaks + long-haul weather + tests) |
 | Letter-centric notification copy | 🟡 Needs polish |
 | Unread badge tests / first-run | 🟡 Needs polish |
 | Diary redesign + day grouping | 🟡 Needs work |

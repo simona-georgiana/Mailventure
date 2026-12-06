@@ -65,7 +65,7 @@ Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 53 tests / 10 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 55 tests / 10 classes, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
 | `./gradlew :shared:compileKotlinIosSimulatorArm64` | ⏭️ Skipped on Windows host (macOS required; no iOS-specific files modified) |
@@ -131,19 +131,22 @@ Relevant files: `ui/map/WorldMap.kt`, `ui/map/MapCamera.kt`,
 `composeResources/files/world_atlas.json`, `ui/map/JourneyScreen.kt`,
 `domain/JourneyRoute.kt`, `ui/home/HomeScreen.kt`.
 
-### P1-E — Journey events
-- 🔴 **P1-E1/P1-E7 Rest breaks and coverage** — no REST event type exists.
-  Current types: DEPARTURE, CITY_STOP, CAFE, MEETING, WEATHER, BORDER, DELAY,
-  APPROACH, ARRIVAL. Short routes can produce very few moments.
+### P1-E — Journey events (complete)
+- 🟢 **P1-E1/P1-E7 Rest breaks and coverage** — added `JourneyEventType.REST`
+  with Sea accent colour and "Rest break" label. Medium/long journeys (≥150 km)
+  always include a rest break; long journeys (≥2500 km) include two.
 - 🟢 **P1-E2/P1-E3/P1-E4/P1-E6** — departure, city stops, border crossings,
   approach and arrival are implemented.
-- 🟡 **P1-E5 Weather/delays** — probabilistic; coverage not guaranteed.
-- 🟡 **P1-E8 Narratives** — good but some lines generic; weather references the
-  country rather than the place.
-- 🟢 **P1-E9 Timing invariants** — times interpolated from progress, inside the
-  journey.
-- 🔴 **P1-E10 Server contract** — `0002_journey_events.sql` does not allow REST.
-  It is unapplied, so it can be updated safely before Phase 3.
+- 🟢 **P1-E5 Weather/delays** — transport/personality/adventure-aware with
+  guaranteed weather on long non-calm journeys (≥1200 km).
+- 🟢 **P1-E8 Narratives** — place-aware weather narratives (referencing the
+  nearest stop/region as well as the country) and transport/personality-voiced
+  rest breaks.
+- 🟢 **P1-E9 Timing invariants** — unique keys, timestamps inside `[start, end]`,
+  chronological order; verified in `JourneyEventTest`.
+- 🟢 **P1-E10 Server contract** — `0002_journey_events.sql` updated to accept
+  `'REST'` in both the table constraint and `sync_journey_events()` (file only;
+  not applied to production).
 
 Relevant files: `model/JourneyEvent.kt`, `domain/JourneyEventGenerator.kt` (497),
 `design/JourneyEventStyle.kt`, `data/remote/Dto.kt`,
@@ -401,4 +404,5 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps |
 | 2026-12-06 (3) | **P1-M1 done** (`df6296b`): frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
 | 2026-12-06 (4) | **Map readability pass** (`fe8eb8e`): upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
-| 2026-12-06 (5) | **P1-M complete** (map polish): added compact vintage `Travelled` / `To come` route legend with `LabelPlacer` reservation (`P1-M2`), in-transit current-position label on terracotta plate (`P1-M4`), double-tap zoom + `Route` focus button + zoom indicator + smooth 220 ms button/double-tap camera transitions (`P1-M5`), and Home featured map route auto-focus (`P1-M8`); 53 tests pass, Android & Desktop builds green |
+| 2026-12-06 (5) | **P1-M complete** (`d6c287e`, local): added compact vintage `Travelled` / `To come` route legend with `LabelPlacer` reservation (`P1-M2`), in-transit current-position label on terracotta plate (`P1-M4`), double-tap zoom + `Route` focus button + zoom indicator + smooth 220 ms button/double-tap camera transitions (`P1-M5`), and Home featured map route auto-focus (`P1-M8`); 53 tests pass, Android & Desktop builds green |
+| 2026-12-06 (6) | **P1-E complete** (local): added `JourneyEventType.REST`, rest-break and long-haul weather coverage guarantees, place-aware weather narratives, updated `0002_journey_events.sql` (unapplied), and added unit tests; 55 tests pass |
