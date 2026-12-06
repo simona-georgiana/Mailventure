@@ -3,8 +3,8 @@
 > **Snapshot:** 2026-12-06 (after P1-M1)
 > **Branch:** `main`
 > **Last code/docs commit before this update:** `b282b86` — *Re-prioritise the
-> roadmap around the demo video*
-> **Remote:** `origin/main` was at `b282b86` when this snapshot was taken.
+> roadmap around the demo video*. The P1-M1 checkpoint commit is `df6296b`.
+> **Remote:** `origin/main` was at `df6296b` after the checkpoint push.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -180,10 +180,10 @@ Relevant files: `ui/compose/ComposeLetterScreen.kt`,
 ## 4. Working tree and P1-M1 checkpoint
 
 P1-M1 is complete. The whole journey-upgrade changeset (map, routes, events,
-diary, notifications, demo scaffolding, migrations-as-files and tools) is being
-committed together with this documentation as the **P1-M1 checkpoint**, because
-the new `WorldMap` depends on those files and the repository must build at every
-commit. The exact commit hash and push state are recorded in §8.
+diary, notifications, demo scaffolding, migrations-as-files and tools) was
+committed together with this documentation as the **P1-M1 checkpoint**
+(`df6296b`) and pushed to `origin/main`, because the new `WorldMap` depends on
+those files and the repository must build at every commit.
 
 The checkpoint contains:
 
@@ -344,4 +344,4 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-05 | Demo scaffolding; Natural Earth atlas; realistic routes; events/diary/notifications groundwork; Android visual verification; tests |
 | 2026-12-06 (1) | Full inspection; confirmed `journey_events` missing in production; added initial `PLAN.md` and `PROGRESS.md` (commit `123c952`) |
 | 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps |
-| 2026-12-06 (3) | **P1-M1 done**: frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
+| 2026-12-06 (3) | **P1-M1 done** (`df6296b`): frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
