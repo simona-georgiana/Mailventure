@@ -1,19 +1,23 @@
 package com.mailventure.app.ui.map
 
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -66,10 +71,13 @@ import com.mailventure.app.domain.JourneyRoute
 import com.mailventure.app.domain.RoutePlanner
 import com.mailventure.app.model.Letter
 import com.mailventure.app.util.currentTimeMillis
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 private data class GeoPoint(val longitude: Double, val latitude: Double)
@@ -216,6 +224,7 @@ private fun fitCameraForRoute(
     longitudeShift: Double,
     viewport: Size,
     paddingPx: Float,
+    maxZoom: Float = MapCamera.MAX_ZOOM,
 ): MapCamera {
     if (viewport.width <= 0f || viewport.height <= 0f) return MapCamera()
     val points = route.points.map {
@@ -230,7 +239,57 @@ private fun fitCameraForRoute(
         points = points,
         viewport = viewport,
         paddingPx = paddingPx,
+        maxZoom = maxZoom,
     )
+}
+
+/**
+ * Produces a concise label for the messenger's current location while a letter
+ * is in transit. Returns null near the endpoints where the origin/destination
+ * plates already identify the place.
+ */
+internal fun currentPositionLabel(
+    letter: Letter,
+    route: JourneyRoute,
+    progress: Float,
+    nowEpochMillis: Long,
+): String? {
+    if (progress <= 0.03f || progress >= 0.97f) return null
+
+    val nearbyWaypoint = route.waypoints
+        .minByOrNull { abs(it.progress - progress) }
+        ?.takeIf { abs(it.progress - progress) <= 0.07f }
+    if (nearbyWaypoint != null) {
+        return "Near ${nearbyWaypoint.place.name}"
+    }
+
+    val latestEventPlace = letter.events
+        .asSequence()
+        .filter { it.eventAtEpochMillis <= nowEpochMillis }
+        .maxByOrNull { it.eventAtEpochMillis }
+        ?.placeName
+        ?.takeIf {
+            it.isNotBlank() &&
+                !it.equals(letter.origin.name, ignoreCase = true) &&
+                !it.equals(letter.destination.name, ignoreCase = true)
+        }
+    if (latestEventPlace != null) {
+        return "Near $latestEventPlace"
+    }
+
+    val nearestWaypoint = route.waypoints.minByOrNull { abs(it.progress - progress) }
+    if (nearestWaypoint != null) {
+        return "Near ${nearestWaypoint.place.name}"
+    }
+
+    return "In transit · ${(progress * 100f).roundToInt().coerceIn(1, 99)}%"
+}
+
+internal fun formatZoomLabel(zoom: Float): String {
+    val tenths = (zoom * 10f).roundToInt()
+    val whole = tenths / 10
+    val frac = tenths % 10
+    return "$whole.${frac}×"
 }
 
 /**
@@ -456,9 +515,12 @@ fun WorldMap(
     interactive: Boolean = false,
     showLabels: Boolean = true,
     showCompass: Boolean = true,
+    showLegend: Boolean = interactive,
+    focusRouteInitially: Boolean = true,
 ) {
     val textMeasurer = rememberTextMeasurer(cacheSize = 64)
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val atlas = rememberWorldAtlas()
     val labelStyle = TextStyle(
         color = MvColors.Cream,
@@ -492,11 +554,41 @@ fun WorldMap(
         RoutePlanner.plan(letter.origin, letter.destination, letter.transport)
     }
     val routeShift = remember(route) { routeLongitudeShift(route) }
-    val routePaddingPx = with(density) { 36.dp.toPx() }
+    val routePaddingPx = with(density) { if (interactive) 36.dp.toPx() else 24.dp.toPx() }
+    val initialMaxZoom = if (interactive) MapCamera.MAX_ZOOM else 3.8f
 
     var viewport by remember { mutableStateOf(Size.Zero) }
     var camera by remember(letter.id) { mutableStateOf(MapCamera()) }
     var autoFocused by remember(letter.id) { mutableStateOf(false) }
+    var cameraAnimJob by remember(letter.id) { mutableStateOf<Job?>(null) }
+
+    fun animateCameraTo(target: MapCamera) {
+        cameraAnimJob?.cancel()
+        val startCamera = camera
+        val clampedTarget = target.clamped(viewport)
+        if (abs(startCamera.zoom - clampedTarget.zoom) < 0.005f &&
+            abs(startCamera.pan.x - clampedTarget.pan.x) < 0.5f &&
+            abs(startCamera.pan.y - clampedTarget.pan.y) < 0.5f
+        ) {
+            camera = clampedTarget
+            return
+        }
+        cameraAnimJob = scope.launch {
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220),
+            ) { fraction, _ ->
+                camera = MapCamera(
+                    zoom = startCamera.zoom + (clampedTarget.zoom - startCamera.zoom) * fraction,
+                    pan = Offset(
+                        x = startCamera.pan.x + (clampedTarget.pan.x - startCamera.pan.x) * fraction,
+                        y = startCamera.pan.y + (clampedTarget.pan.y - startCamera.pan.y) * fraction,
+                    ),
+                ).clamped(viewport)
+            }
+        }
+    }
 
     // The coarse clock refresh (10–15 s) still drives the ETA text elsewhere.
     // The marker itself samples wall-clock time on every frame so it glides
@@ -548,10 +640,16 @@ fun WorldMap(
         buildAtlasRender(atlas.countries, atlas.coastlines, viewport)
     }
 
-    LaunchedEffect(letter.id, viewport, interactive, route, routeShift) {
+    LaunchedEffect(letter.id, viewport, interactive, focusRouteInitially, route, routeShift) {
         if (viewport.width > 0f && viewport.height > 0f) {
-            if (interactive && !autoFocused) {
-                camera = fitCameraForRoute(route, routeShift, viewport, routePaddingPx)
+            if (focusRouteInitially && !autoFocused) {
+                camera = fitCameraForRoute(
+                    route = route,
+                    longitudeShift = routeShift,
+                    viewport = viewport,
+                    paddingPx = routePaddingPx,
+                    maxZoom = initialMaxZoom,
+                )
                 autoFocused = true
             } else {
                 camera = camera.clamped(viewport)
@@ -804,7 +902,7 @@ fun WorldMap(
             }
 
             if (interactive) {
-                // Keep the status chip and the zoom/reset controls clear of
+                // Keep the status chip and the zoom/focus/reset controls clear of
                 // labels. The chip is drawn by the journey screen above the map.
                 placer.reserve(
                     Rect(0f, 0f, 110.dp.toPx(), 50.dp.toPx()),
@@ -812,8 +910,19 @@ fun WorldMap(
                 placer.reserve(
                     Rect(
                         width - 108.dp.toPx(),
-                        height - 160.dp.toPx(),
+                        height - 236.dp.toPx(),
                         width,
+                        height,
+                    ),
+                )
+            }
+            if (showLegend) {
+                // Reserve bottom-left for the travelled / remaining route legend.
+                placer.reserve(
+                    Rect(
+                        0f,
+                        height - 48.dp.toPx(),
+                        188.dp.toPx(),
                         height,
                     ),
                 )
@@ -951,6 +1060,20 @@ fun WorldMap(
                         gap = 20.dp.toPx(),
                         maxClamp = 30.dp.toPx(),
                     )
+                }
+
+                // Label the messenger's current location while in transit.
+                currentPositionLabel(letter, route, progress, nowEpochMillis)?.let { posText ->
+                    visibleCopy(messenger)?.let { point ->
+                        placeCityLabel(
+                            text = posText,
+                            style = labelStyle,
+                            anchor = point,
+                            plate = MvColors.Terracotta.copy(alpha = 0.90f),
+                            gap = 16.dp.toPx(),
+                            maxClamp = 24.dp.toPx(),
+                        )
+                    }
                 }
 
                 val waypointLimit = waypointRankLimit(camera.zoom)
@@ -1200,10 +1323,28 @@ fun WorldMap(
                     .fillMaxSize()
                     .pointerInput(viewport) {
                         detectTransformGestures { centroid, panChange, zoomChange, _ ->
+                            cameraAnimJob?.cancel()
                             camera = camera
                                 .zoomedBy(zoomChange, centroid, viewport)
                                 .pannedBy(panChange, viewport)
                         }
+                    }
+                    .pointerInput(viewport, route, routeShift) {
+                        detectTapGestures(
+                            onDoubleTap = { tapOffset ->
+                                val target = if (camera.zoom < MapCamera.MAX_ZOOM - 0.25f) {
+                                    camera.zoomedBy(1.8f, tapOffset, viewport)
+                                } else {
+                                    fitCameraForRoute(
+                                        route = route,
+                                        longitudeShift = routeShift,
+                                        viewport = viewport,
+                                        paddingPx = routePaddingPx,
+                                    )
+                                }
+                                animateCameraTo(target)
+                            },
+                        )
                     }
                     .pointerInput(viewport) {
                         awaitPointerEventScope {
@@ -1213,6 +1354,7 @@ fun WorldMap(
                                 val change = event.changes.firstOrNull() ?: continue
                                 val scroll = change.scrollDelta.y
                                 if (scroll == 0f) continue
+                                cameraAnimJob?.cancel()
                                 val factor = if (scroll < 0f) 1.12f else 1f / 1.12f
                                 camera = camera.zoomedBy(factor, change.position, viewport)
                                 change.consume()
@@ -1226,16 +1368,29 @@ fun WorldMap(
                     .align(Alignment.BottomEnd)
                     .padding(12.dp),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val viewportCentre = Offset(viewport.width / 2f, viewport.height / 2f)
+                Surface(
+                    modifier = Modifier.testTag("map-zoom-indicator"),
+                    shape = RoundedCornerShape(50),
+                    color = MvColors.Paper.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, MvColors.Sand),
+                ) {
+                    Text(
+                        text = formatZoomLabel(camera.zoom),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MvColors.InkSoft,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
                 MapControlButton(
                     label = "+",
                     description = "Zoom in",
                     enabled = camera.zoom < MapCamera.MAX_ZOOM - 0.01f,
                     testTag = "map-zoom-in",
                 ) {
-                    camera = camera.zoomedBy(1.35f, viewportCentre, viewport)
+                    animateCameraTo(camera.zoomedBy(1.35f, viewportCentre, viewport))
                 }
                 MapControlButton(
                     label = "−",
@@ -1243,7 +1398,22 @@ fun WorldMap(
                     enabled = camera.zoom > MapCamera.MIN_ZOOM + 0.01f,
                     testTag = "map-zoom-out",
                 ) {
-                    camera = camera.zoomedBy(1f / 1.35f, viewportCentre, viewport)
+                    animateCameraTo(camera.zoomedBy(1f / 1.35f, viewportCentre, viewport))
+                }
+                MapControlButton(
+                    label = "Route",
+                    description = "Focus on the letter's route",
+                    enabled = viewport.width > 0f && viewport.height > 0f,
+                    testTag = "map-focus-route",
+                ) {
+                    animateCameraTo(
+                        fitCameraForRoute(
+                            route = route,
+                            longitudeShift = routeShift,
+                            viewport = viewport,
+                            paddingPx = routePaddingPx,
+                        ),
+                    )
                 }
                 MapControlButton(
                     label = "Reset",
@@ -1252,8 +1422,87 @@ fun WorldMap(
                         abs(camera.pan.x) > 0.5f || abs(camera.pan.y) > 0.5f,
                     testTag = "map-reset",
                 ) {
-                    camera = MapCamera()
+                    animateCameraTo(MapCamera())
                 }
+            }
+        }
+
+        if (showLegend) {
+            RouteLegend(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RouteLegend(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .testTag("map-route-legend")
+            .semantics { contentDescription = "Route legend: solid line travelled, dashed line to come" },
+        shape = RoundedCornerShape(50),
+        color = MvColors.Paper.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MvColors.Sand),
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(6.dp),
+                ) {
+                    val y = size.height / 2f
+                    drawLine(
+                        color = MvColors.Terracotta,
+                        start = Offset(1.dp.toPx(), y),
+                        end = Offset(size.width - 1.dp.toPx(), y),
+                        strokeWidth = 2.8.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                Text(
+                    text = "Travelled",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MvColors.Ink,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(6.dp),
+                ) {
+                    val y = size.height / 2f
+                    drawLine(
+                        color = MvColors.Gold,
+                        start = Offset(1.dp.toPx(), y),
+                        end = Offset(size.width - 1.dp.toPx(), y),
+                        strokeWidth = 2.2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(4.dp.toPx(), 3.dp.toPx()),
+                        ),
+                    )
+                }
+                Text(
+                    text = "To come",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MvColors.Ink,
+                )
             }
         }
     }
@@ -1267,13 +1516,13 @@ private fun MapControlButton(
     testTag: String,
     onClick: () -> Unit,
 ) {
-    val isReset = label == "Reset"
+    val isTextLabel = label.length > 1
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
-            .height(40.dp)
-            .widthIn(min = 40.dp)
+            .height(36.dp)
+            .widthIn(min = 36.dp)
             .testTag(testTag)
             .semantics { contentDescription = description },
         shape = RoundedCornerShape(50),
@@ -1282,12 +1531,12 @@ private fun MapControlButton(
         shadowElevation = 2.dp,
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = if (isReset) 12.dp else 0.dp),
+            modifier = Modifier.padding(horizontal = if (isTextLabel) 11.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
-                style = if (isReset) {
+                style = if (isTextLabel) {
                     MaterialTheme.typography.labelSmall
                 } else {
                     MaterialTheme.typography.titleMedium

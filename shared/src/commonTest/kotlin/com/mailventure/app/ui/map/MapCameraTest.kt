@@ -2,10 +2,18 @@ package com.mailventure.app.ui.map
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import com.mailventure.app.domain.RoutePlanner
+import com.mailventure.app.model.AdventureLevel
+import com.mailventure.app.model.City
+import com.mailventure.app.model.Letter
+import com.mailventure.app.model.Personality
+import com.mailventure.app.model.Transport
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MapCameraTest {
@@ -132,6 +140,43 @@ class MapCameraTest {
         assertTrue(endScreen.x in padding..(map.width - padding))
         assertTrue(endScreen.y in padding..(map.height - padding))
         assertTrue(abs(startScreen.y - endScreen.y) > 200f)
+    }
+
+    @Test
+    fun formatZoomLabelFormatsToOneDecimalPlace() {
+        assertEquals("1.0×", formatZoomLabel(1f))
+        assertEquals("2.4×", formatZoomLabel(2.38f))
+        assertEquals("6.0×", formatZoomLabel(6f))
+    }
+
+    @Test
+    fun currentPositionLabelHidesNearEndpointsAndLabelsInTransit() {
+        val madrid = City("madrid", "Madrid", "Spain", 40.4168, -3.7038)
+        val london = City("london", "London", "United Kingdom", 51.5074, -0.1278)
+        val letter = Letter(
+            id = "test-pos",
+            recipientName = "Sam",
+            message = "Hello from Madrid",
+            origin = madrid,
+            destination = london,
+            transport = Transport.TRAIN,
+            personality = Personality.DAYDREAMER,
+            adventureLevel = AdventureLevel.CURIOUS,
+            createdAtEpochMillis = 0L,
+            journeyStartEpochMillis = 0L,
+            journeyEndEpochMillis = 10_000L,
+            senderName = "Ada",
+        )
+        val route = RoutePlanner.plan(madrid, london, Transport.TRAIN)
+
+        assertNull(currentPositionLabel(letter, route, 0.0f, 0L))
+        assertNull(currentPositionLabel(letter, route, 0.02f, 200L))
+        assertNull(currentPositionLabel(letter, route, 0.99f, 9_900L))
+        assertNull(currentPositionLabel(letter, route, 1.0f, 10_000L))
+
+        val midLabel = currentPositionLabel(letter, route, 0.5f, 5_000L)
+        assertNotNull(midLabel)
+        assertTrue(midLabel.isNotBlank())
     }
 
     private fun project(longitude: Double, latitude: Double, map: Size): Offset = Offset(

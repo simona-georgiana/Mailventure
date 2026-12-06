@@ -1,11 +1,9 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-06 (after the map-readability pass)
+> **Snapshot:** 2026-12-06 (after P1-M completion: route legend, current-position label, navigation polish, home route framing)
 > **Branch:** `main`
-> **Last code/docs commit before this update:** `46fc9ca` — *Record the P1-M1
-> checkpoint hash and next action*. The map-readability checkpoint is
-> `fe8eb8e`.
-> **Remote:** `origin/main` was at `46fc9ca` before this checkpoint push.
+> **Last code/docs commit before this update:** `28bf3b9` — *Update status table formatting in README.md* (after `fe8eb8e` / `b15f24a`).
+> **Remote:** `origin/main` at `28bf3b9` before this push.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -67,10 +65,10 @@ Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 51 tests / 10 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 53 tests / 10 classes, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
-| `./gradlew :shared:compileKotlinIosSimulatorArm64` | ✅ |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
+| `./gradlew :shared:compileKotlinIosSimulatorArm64` | ⏭️ Skipped on Windows host (macOS required; no iOS-specific files modified) |
 
 Test classes: `JourneyEventTest` (6), `JourneyMathTest` (6),
 `JourneyRouteTest` (8), `LetterJourneyTest` (7), `MapCameraTest` (9),
@@ -94,35 +92,39 @@ APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 
 Legend: 🟢 done · 🟡 works but needs polish · 🔴 not implemented · ⏳ pending
 
-### P1-M — World map
+### P1-M — World map (complete)
 - 🟢 **P1-M1 Smooth messenger movement** — a `withFrameNanos` loop samples
   `currentTimeMillis()` each frame and writes a `MutableFloatState` read inside
   the Canvas draw scope. The marker follows `route.positionAt(progress)` along
   the real polyline through waypoints; the server-authored journey window is
   unchanged. The loop sleeps until departure and stops at arrival.
-- 🟢 **P1-M2 Route clarity (first pass)** — travelled = 3.4 dp terracotta,
-  remaining = 2.4 dp dashed gold, both over parchment halos and endpoint
-  markers. The route stays visible over busy borders and coastlines. A small
-  travelled/remaining legend is still missing.
+- 🟢 **P1-M2 Route clarity** — travelled = 3.4 dp terracotta, remaining = 2.4 dp
+  dashed gold, both over parchment halos and endpoint markers, plus a compact
+  vintage parchment legend (`Travelled` / `To come`) at bottom-left whose box is
+  reserved in `LabelPlacer`.
 - 🟢 **P1-M3 Country detail** — 202 Natural Earth 1:50m countries (27,269
   points) plus a separate 1:50m coastline layer (1,429 lines / 17,556 points),
   bundled as a 655 KiB atlas. Five parchment land tints, dark outlines and
   darker, thicker coastlines make neighbouring countries distinct.
 - 🟢 **P1-M4 Labels** — deterministic `LabelPlacer` with collision detection,
-  viewport clamping and reserved marker/route/control areas. Country names use
-  rank + area + per-zoom caps; waypoints use rank tiers; origin/destination
-  labels are placed first and drawn above the route on plates. No
-  current-position label yet.
-- 🟡 **P1-M5 Navigation** — `+`/`−`/Reset, pinch, wheel, drag, pan clamp,
-  zoom 1–6. No double-tap, no “focus route”, no zoom indicator; camera changes
-  instantly.
+  viewport clamping and reserved marker/route/control/legend areas. Country
+  names use rank + area + per-zoom caps; waypoints use rank tiers;
+  origin/destination labels are placed first and drawn above the route on
+  plates; an in-transit current-position label sits on a warm terracotta plate
+  near the messenger.
+- 🟢 **P1-M5 Navigation** — `+`/`−`/`Route` focus/`Reset`, zoom indicator pill,
+  double-tap zoom (with route-fit toggle at max zoom), pinch, wheel, drag, pan
+  clamp, zoom 1–6, and smooth 220 ms camera transitions for button and
+  double-tap controls.
 - 🟢 **P1-M6 Vintage aesthetic** — palette, graticule, compass, paper cards.
 - 🟢 **P1-M7 Rendering performance** — country and coastline paths are projected
   once per viewport and cached. The camera is a draw-time transform with
   zoom-compensated strokes, so animation frames reuse the geometry. The pulse
   only animates while a letter is moving; a delivered/idle map rendered 0
   frames over 5 s on the emulator.
-- 🟡 **P1-M8 Home featured map** — shows full world, not route-focused.
+- 🟢 **P1-M8 Home featured map** — `WorldMap` now frames the route
+  automatically on Home too (with gentle geographic context padding and max
+  initial zoom 3.8×).
 
 Relevant files: `ui/map/WorldMap.kt`, `ui/map/MapCamera.kt`,
 `ui/map/WorldAtlas.kt`, `ui/map/LabelLayout.kt`,
@@ -322,23 +324,14 @@ Resolved / not bugs:
 
 ## 6. Exact next action
 
-**P1-M2 — add a small travelled/remaining route legend.**
-
-The map itself is now readable: 1:50m countries and coastlines, five land
-tints, dark borders/coasts, collision-aware zoom-tiered labels, route halos and
-endpoint plates. The remaining route-clarity gap is that the map does not yet
-explain the two line styles.
+**P1-E — Journey events (`P1-E1`, `P1-E5`, `P1-E7`, `P1-E8`, `P1-E9`, `P1-E10`).**
 
 Planned work:
-- Add a compact, unobtrusive vintage legend inside the map card: a short
-  terracotta segment labelled “Travelled” and a dashed gold segment labelled
-  “To come”.
-- Reserve its box in `LabelPlacer` so country/city labels never collide with it.
-- Keep the existing polyline geometry, seam copies, camera fit and controls.
-- Re-verify route zoom, medium/high zoom and full-world Reset on Android; run
-  the quality gates; update `PLAN.md` / `PROGRESS.md`; commit and push.
-- After that, continue with `P1-E1` REST events, `P1-N1` notification wording,
-  `P1-D1/D5` diary redesign, `P1-U*` UX, and finally `P1-V*` verification.
+- Add `JourneyEventType.REST` with transport/personality-aware rest-break narratives, colour/label styling, and update `supabase/migrations/0002_journey_events.sql` (file only — do NOT apply to production).
+- Add event coverage guarantees so medium/long journeys include departure, city stops, a rest break, border crossings, weather/delay where appropriate, approach, and arrival.
+- Improve weather narrative to reference the specific place/region rather than only the country.
+- Add unit tests covering REST events, coverage guarantees, and timing invariants.
+- Then continue with `P1-N` (notifications), `P1-D` (diary redesign), `P1-U` (whole UX), and `P1-V` (Android/Desktop verification).
 
 ---
 
@@ -408,3 +401,4 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps |
 | 2026-12-06 (3) | **P1-M1 done** (`df6296b`): frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
 | 2026-12-06 (4) | **Map readability pass** (`fe8eb8e`): upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
+| 2026-12-06 (5) | **P1-M complete** (map polish): added compact vintage `Travelled` / `To come` route legend with `LabelPlacer` reservation (`P1-M2`), in-transit current-position label on terracotta plate (`P1-M4`), double-tap zoom + `Route` focus button + zoom indicator + smooth 220 ms button/double-tap camera transitions (`P1-M5`), and Home featured map route auto-focus (`P1-M8`); 53 tests pass, Android & Desktop builds green |

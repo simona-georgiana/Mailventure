@@ -57,13 +57,13 @@ journey.
 | ID | Task | Current reality | Status |
 |---|---|---|---|
 | P1-M1 | **Smooth messenger movement along the route** | Done: a frame-clock loop samples wall-clock progress with `withFrameNanos`, so the messenger glides along the polyline between coarse refreshes. Journey timing is still server-authored. | 🟢 Done |
-| P1-M2 | **Route clarity** | Travelled = 3.4 dp terracotta; remaining = 2.4 dp dashed gold; both have parchment halos and endpoint markers. Reads clearly over land and sea. No legend yet. | 🟡 Legend still missing |
+| P1-M2 | **Route clarity** | Done: travelled = 3.4 dp terracotta; remaining = 2.4 dp dashed gold; both have parchment halos, endpoint markers, and a compact vintage `Travelled` / `To come` legend whose box is reserved in `LabelPlacer`. | 🟢 Done |
 | P1-M3 | **Recognizable countries, coastlines, borders** | Done: 202 Natural Earth **1:50m** countries plus a separate 1:50m coastline layer, five parchment land tints, dark inland borders and darker coastlines. | 🟢 Done |
-| P1-M4 | **City and waypoint labels** | Collision-aware `LabelPlacer`, zoom-dependent country/waypoint tiers, origin/destination plates, reserved route/marker/control areas, no clipped labels. No current-position label. | 🟡 Needs current-position label |
-| P1-M5 | **Zoom and navigation** | `+` / `−` / Reset, pinch, wheel, drag, pan clamp, max zoom 6. No double-tap zoom, no “focus route” action, no zoom indicator; camera changes are instant. | 🟡 Needs polish |
+| P1-M4 | **City and waypoint labels** | Done: collision-aware `LabelPlacer`, zoom-dependent country/waypoint tiers, origin/destination plates, in-transit current-position label on a terracotta plate, reserved route/marker/control/legend areas, no clipped labels. | 🟢 Done |
+| P1-M5 | **Zoom and navigation** | Done: `+` / `−` / `Route` focus / `Reset`, zoom indicator pill, double-tap zoom, pinch, wheel, drag, pan clamp, max zoom 6, smooth camera animation for button/double-tap controls. | 🟢 Done |
 | P1-M6 | **Vintage atlas aesthetic** | Palette, graticule, compass, paper cards are in place. | 🟢 Keep |
 | P1-M7 | **Rendering performance** | Country/coastline paths are projected once per viewport and cached; the camera is a draw-time transform with zoom-compensated strokes. The pulse animates only while a letter is travelling, so an idle/delivered map renders 0 frames. | 🟢 Done |
-| P1-M8 | **Home featured map** | Home shows the full world with the route, not a route-focused view. | 🟡 Needs polish |
+| P1-M8 | **Home featured map** | Done: Home featured map now auto-frames the letter's route with geographic context padding instead of showing the full world. | 🟢 Done |
 
 Acceptance criteria:
 - The messenger glides continuously along the polyline between clock ticks.
@@ -211,8 +211,8 @@ Only after Phase 1 and Phase 2.
 | Sealed recipient content | ✅ Live-verified |
 | Inbox/outbox + periodic refresh | ✅ Works |
 | Natural Earth atlas | ✅ 1:50m countries + separate coastlines |
-| Realistic routes | ✅ Works; haloed route, legend pending |
-| Collision-aware zoom labels | ✅ Works (current-position label pending) |
+| Realistic routes | ✅ Works; haloed route + vintage legend |
+| Collision-aware zoom labels | ✅ Done (cities, waypoints, countries, current position) |
 | Smooth messenger movement | ✅ Done (frame-clock sampling) |
 | Rest-break events | 🔴 Not implemented |
 | Event coverage guarantees | 🔴 Not implemented |
