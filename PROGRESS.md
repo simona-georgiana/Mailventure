@@ -3,9 +3,9 @@
 > **Snapshot:** 2026-12-06 (after the map-readability pass)
 > **Branch:** `main`
 > **Last code/docs commit before this update:** `46fc9ca` — *Record the P1-M1
-> checkpoint hash and next action*. The map-readability work is being committed
-> in this step.
-> **Remote:** `origin/main` was at `46fc9ca` before this checkpoint.
+> checkpoint hash and next action*. The map-readability checkpoint is
+> `fe8eb8e`.
+> **Remote:** `origin/main` was at `46fc9ca` before this checkpoint push.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -200,7 +200,7 @@ Relevant files: `ui/compose/ComposeLetterScreen.kt`,
 
 ## 4. Checkpoints and working tree
 
-### Map readability upgrade (this checkpoint)
+### Map readability upgrade (`fe8eb8e`)
 
 The map was rebuilt around a detailed public-domain atlas and deterministic
 labels:
@@ -407,4 +407,4 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (1) | Full inspection; confirmed `journey_events` missing in production; added initial `PLAN.md` and `PROGRESS.md` (commit `123c952`) |
 | 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps |
 | 2026-12-06 (3) | **P1-M1 done** (`df6296b`): frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |
-| 2026-12-06 (4) | **Map readability pass**: upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
+| 2026-12-06 (4) | **Map readability pass** (`fe8eb8e`): upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
