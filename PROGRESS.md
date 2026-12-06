@@ -1,9 +1,9 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-06 (after P1-M completion: route legend, current-position label, navigation polish, home route framing)
+> **Snapshot:** 2026-12-06 (Phase 1 app polish complete: P1-M, P1-E, P1-N, P1-D, P1-U, P1-V1)
 > **Branch:** `main`
-> **Last code/docs commit before this update:** `28bf3b9` — *Update status table formatting in README.md* (after `fe8eb8e` / `b15f24a`).
-> **Remote:** `origin/main` at `28bf3b9` before this push.
+> **Local commits ahead of `origin/main` (`28bf3b9`):** `d6c287e` (P1-M), `fa98ed9` (P1-E), `94e6b19` (P1-N), plus this P1-D/P1-U/P1-V1 commit. Run `git push origin main` once signed into GitHub on this machine.
+> **Remote:** `origin/main` at `28bf3b9` (non-interactive push blocked only by missing GitHub credentials in this Windows session).
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -65,8 +65,9 @@ Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 57 tests / 10 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 58 tests / 10 classes, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
+| `./gradlew :androidApp:assembleDemo` | ✅ (visually verified on `Medium_Phone_API_37.0`) |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
 | `./gradlew :shared:compileKotlinIosSimulatorArm64` | ⏭️ Skipped on Windows host (macOS required; no iOS-specific files modified) |
 
@@ -169,40 +170,50 @@ Relevant files: `ui/notifications/NotificationsScreen.kt`,
 `data/NotificationStore.kt` + platform actuals, `ui/MailventureApp.kt`,
 `ui/home/HomeScreen.kt`.
 
-### P1-D — Diary
-- 🟡 **P1-D1 Visual appeal** — functional timeline with dots/connectors; plain
-  next to the rest of the design system.
+### P1-D — Diary (complete)
+- 🟢 **P1-D1 Visual appeal** — redesigned as a vintage travel journal with
+  circular event-specific `MvIcon` badges (`journeyEventIcon`), tinted borders,
+  vertical timeline stems, and right-aligned timestamps.
 - 🟢 **P1-D2 Event/location connection** — title, place, country, date, time,
   narrative.
-- 🟡 **P1-D3 Ordering** — filters happened events and sorts by `sequence`
-  (`sortedBy { it.sequence }`). The generator sequence is chronological, but the
-  sort should be `eventAt` then `sequence` to stay correct with server rows.
-- 🟡 **P1-D4 States** — blank-page copy, entry count and “Next” teaser exist.
-- 🔴 **P1-D5 Day grouping** — not implemented.
+- 🟢 **P1-D3 Ordering** — `sortedDiaryEvents()` sorts by `eventAtEpochMillis`
+  then `sequence`, verified by unit test in `JourneyEventTest`.
+- 🟢 **P1-D4 States** — styled blank-page card, entry-count pill, `Up next`
+  teaser card, and `Final page of this journey.` completion footer.
+- 🟢 **P1-D5 Day grouping** — grouped by local calendar day with
+  `Day N · Today/Yesterday/Date` pill headers and hairline dividers.
 
-Relevant file: `ui/map/JourneyScreen.kt` (`JourneyDiary`, `DiaryEntry`).
+Relevant files: `ui/map/JourneyScreen.kt`, `design/JourneyEventStyle.kt`,
+`domain/JourneyUpdates.kt`.
 
-### P1-U — Whole UX
-- 🟡 **P1-U1 Compose** — 3-step flow works. Missing pre-send distance/duration
-  preview and some loading/empty-state polish.
-- 🟡 **P1-U2 Recipient** — inbox, sealed state, refresh, content after arrival.
-  No auto-unseal if the screen is already open at the arrival moment.
-- 🟡 **P1-U3 Follow** — map, progress, ETA, diary, messenger card.
-- 🟡 **P1-U4 Updates** — bell, badge, feed, open journey.
-- 🟡 **P1-U5 Arrival** — needs to feel automatic and celebratory.
-- 🟡 **P1-U6 Edge cases** — offline/no letters/errors partly handled; needs a
-  pass.
+### P1-U — Whole UX (complete)
+- 🟢 **P1-U1 Compose** — live Route preview card in Step 2 (distance, planned
+  intermediate stops, estimated duration) and Distance row in Step 3 Review.
+- 🟢 **P1-U2 Recipient** — inbox, sealed state, automatic `onRefresh()`
+  unsealing when a letter arrives while the screen is open, plus manual button.
+- 🟢 **P1-U3 Follow** — route-focused Home & Journey maps, legend, controls,
+  progress, ETA, diary, messenger card.
+- 🟢 **P1-U4 Updates** — bell, first-run-safe unread badge, day-grouped
+  letter-centric feed with relative times, open journey.
+- 🟢 **P1-U5 Arrival** — automatic unseal trigger and celebrated
+  `Arrived · Seal broken` gold-bordered letter card.
+- 🟢 **P1-U6 Edge cases** — intentional empty, offline demo, error, and
+  missing-letter states.
 
 Relevant files: `ui/compose/ComposeLetterScreen.kt`,
 `ui/map/JourneyScreen.kt`, `ui/letters/MyLettersScreen.kt`,
 `ui/MailventureApp.kt`, `ui/MailventureRoot.kt`.
 
 ### P1-V — Verification
-- ⏳ **P1-V1 Android** — re-run after each change and visually check every
-  screen.
-- ⏳ **P1-V2 Desktop** — **only re-verify the new changes**. Madrid → London map,
-  route, progress and sealed letter were already verified earlier.
-- ✅ **P1-V3 iOS shared compile** — currently passes.
+- 🟢 **P1-V1 Android** — visually verified on `Medium_Phone_API_37.0`
+  (production debug Sign-in, offline demo Home featured map, Journey map with
+  `Travelled` / `To come` legend + `6.0×` zoom indicator + `+`/`−`/`Route`/`Reset`
+  controls, redesigned day-grouped Diary, and letter-centric Notifications).
+- 🟡 **P1-V2 Desktop** — `:desktopApp:compileKotlin` and
+  `:desktopApp:compileDemoKotlin` pass; optional quick visual spot-check of the
+  new UI changes before recording the demo.
+- ✅ **P1-V3 iOS shared compile** — last verified on macOS; skipped on Windows
+  host (no iOS-specific files modified).
 
 ---
 
@@ -330,14 +341,12 @@ Resolved / not bugs:
 
 ## 6. Exact next action
 
-**P1-E — Journey events (`P1-E1`, `P1-E5`, `P1-E7`, `P1-E8`, `P1-E9`, `P1-E10`).**
-
-Planned work:
-- Add `JourneyEventType.REST` with transport/personality-aware rest-break narratives, colour/label styling, and update `supabase/migrations/0002_journey_events.sql` (file only — do NOT apply to production).
-- Add event coverage guarantees so medium/long journeys include departure, city stops, a rest break, border crossings, weather/delay where appropriate, approach, and arrival.
-- Improve weather narrative to reference the specific place/region rather than only the country.
-- Add unit tests covering REST events, coverage guarantees, and timing invariants.
-- Then continue with `P1-N` (notifications), `P1-D` (diary redesign), `P1-U` (whole UX), and `P1-V` (Android/Desktop verification).
+1. **Push the 4 local Phase 1 commits to `origin/main`** (`git push origin main` once signed into GitHub).
+2. **Start Phase 2 — Prepare the demonstration** (`P2-D1`..`P2-D7` in `PLAN.md`):
+   - Create the separate free demo Supabase project and fill `DemoBackend.URL` / `ANON_KEY` (never touch production).
+   - Apply `0001_init.sql` + `0002_journey_events.sql` (now including `'REST'`) + `supabase/demo/0001_demo.sql` to the **demo** project only.
+   - Rehearse the two-device demo flow (Android + Desktop) and record the teacher's demonstration video.
+   - Do **not** run `0002_journey_events.sql` on production until Phase 3.
 
 ---
 
@@ -409,4 +418,5 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (4) | **Map readability pass** (`fe8eb8e`): upgraded to Natural Earth 1:50m countries + separate 1:50m coastlines; five parchment land tints, dark borders/coasts; new collision-aware `LabelPlacer` with zoom-dependent country/waypoint tiers, route/marker/control safe areas and city plates; route halos and thicker strokes; idle pulse gated so delivered maps render 0 frames; 51 tests pass; Android verified at route/zoom/world; PLAN/PROGRESS updated |
 | 2026-12-06 (5) | **P1-M complete** (`d6c287e`, local): added compact vintage `Travelled` / `To come` route legend with `LabelPlacer` reservation (`P1-M2`), in-transit current-position label on terracotta plate (`P1-M4`), double-tap zoom + `Route` focus button + zoom indicator + smooth 220 ms button/double-tap camera transitions (`P1-M5`), and Home featured map route auto-focus (`P1-M8`); 53 tests pass, Android & Desktop builds green |
 | 2026-12-06 (6) | **P1-E complete** (`fa98ed9`, local): added `JourneyEventType.REST`, rest-break and long-haul weather coverage guarantees, place-aware weather narratives, updated `0002_journey_events.sql` (unapplied), and added unit tests; 55 tests pass |
-| 2026-12-06 (7) | **P1-N complete** (local): letter-centric notification headlines (`formatUpdateHeadline`), first-run 24h unread badge window (`countUnreadUpdates`) + unit tests, day grouping, relative timestamps, and "all caught up" footer; 57 tests pass |
+| 2026-12-06 (7) | **P1-N complete** (`94e6b19`, local): letter-centric notification headlines (`formatUpdateHeadline`), first-run 24h unread badge window (`countUnreadUpdates`) + unit tests, day grouping, relative timestamps, and "all caught up" footer; 57 tests pass |
+| 2026-12-06 (8) | **P1-D, P1-U, P1-V1 complete** (local): redesigned Journey Diary with `MvIcon` event badges, `Day N` grouping headers, `sortedDiaryEvents()` (`eventAt` then `sequence`) + test, `Up next` teaser and completion footer; added Compose Step 2 route preview (distance, stops, duration) + Step 3 Distance row; added automatic unseal on arrival + celebrated `Arrived · Seal broken` card; 58 tests pass, Android visually verified on `Medium_Phone_API_37.0`, Desktop compiles green |

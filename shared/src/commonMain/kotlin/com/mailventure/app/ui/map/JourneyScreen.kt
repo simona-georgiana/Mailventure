@@ -17,10 +17,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
@@ -37,11 +43,15 @@ import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.design.TagChip
 import com.mailventure.app.design.TransportGlyph
 import com.mailventure.app.design.journeyEventColor
+import com.mailventure.app.design.journeyEventIcon
+import com.mailventure.app.design.journeyEventLabel
 import com.mailventure.app.domain.JourneyMath
+import com.mailventure.app.domain.sortedDiaryEvents
 import com.mailventure.app.model.JourneyEvent
 import com.mailventure.app.model.Letter
 import com.mailventure.app.model.LetterBox
 import com.mailventure.app.ui.components.StatusChip
+import com.mailventure.app.util.formatDayGroupLabel
 import com.mailventure.app.util.formatDistance
 import com.mailventure.app.util.formatEta
 import com.mailventure.app.util.formatEventDate
@@ -60,6 +70,16 @@ fun JourneyScreen(
     val progress = letter.progressAt(nowEpochMillis)
     val inbox = letter.box == LetterBox.INBOX
     val counterpart = if (inbox) letter.senderName else letter.recipientName
+
+    // Automatically request unsealing once the journey crosses its arrival time
+    // while the recipient has this screen open.
+    var autoUnsealRequested by remember(letter.id) { mutableStateOf(false) }
+    LaunchedEffect(letter.id, delivered, letter.message) {
+        if (delivered && letter.message == null && !autoUnsealRequested) {
+            autoUnsealRequested = true
+            onRefresh()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -199,32 +219,68 @@ fun JourneyScreen(
         if (delivered) {
             val body = letter.message
             if (body != null) {
-                Postcard(color = MvColors.PaperDeep) {
-                    SectionLabel("The letter")
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (inbox) "From $counterpart," else "Dear $counterpart,",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MvColors.Ink,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = body,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MvColors.Ink,
-                        fontStyle = FontStyle.Italic,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "— sent from ${letter.origin.name}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MvColors.InkSoft,
-                    )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MvColors.PaperDeep,
+                    border = BorderStroke(1.4.dp, MvColors.Gold.copy(alpha = 0.65f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MvColors.Sage.copy(alpha = 0.16f),
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    MvIcon(
+                                        kind = MvIconKind.SPARKLE,
+                                        size = 16.dp,
+                                        tint = MvColors.Sage,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                SectionLabel(
+                                    text = "Arrived · Seal broken",
+                                    color = MvColors.Sage,
+                                )
+                                Text(
+                                    text = "Delivered in ${letter.destination.name}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MvColors.InkSoft,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = MvColors.Sand)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = if (inbox) "From $counterpart," else "Dear $counterpart,",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MvColors.Ink,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = body,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MvColors.Ink,
+                            fontStyle = FontStyle.Italic,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "— sent from ${letter.origin.name}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MvColors.InkSoft,
+                        )
+                    }
                 }
             } else {
                 SealedLetterCard(
-                    title = "The letter has arrived",
-                    body = "Your words are safe on the server. Refresh to unseal them.",
+                    title = "The letter has arrived!",
+                    body = "Unsealing your words from the server. Tap below if it hasn't opened yet.",
                     actionLabel = "Unseal letter",
                     onAction = onRefresh,
                 )
@@ -278,109 +334,227 @@ private fun JourneyDiary(
     letter: Letter,
     nowEpochMillis: Long,
 ) {
-    val happened = letter.events
-        .filter { it.eventAtEpochMillis <= nowEpochMillis }
-        .sortedBy { it.sequence }
-    val next = letter.events
-        .filter { it.eventAtEpochMillis > nowEpochMillis }
-        .minByOrNull { it.eventAtEpochMillis }
+    val happened = remember(letter.events, nowEpochMillis) {
+        sortedDiaryEvents(letter.events, nowEpochMillis)
+    }
+    val grouped = remember(happened, nowEpochMillis) {
+        happened.groupBy { formatDayGroupLabel(it.eventAtEpochMillis, nowEpochMillis) }
+            .entries
+            .toList()
+    }
+    val next = remember(letter.events, nowEpochMillis) {
+        letter.events
+            .filter { it.eventAtEpochMillis > nowEpochMillis }
+            .minByOrNull { it.eventAtEpochMillis }
+    }
 
     Postcard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Journey diary")
             Spacer(Modifier.weight(1f))
-            Text(
-                text = if (letter.events.isEmpty()) {
-                    "Being written"
-                } else {
-                    "${happened.size} of ${letter.events.size} entries"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MvColors.InkSoft,
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MvColors.PaperDeep,
+                border = BorderStroke(1.dp, MvColors.Sand),
+            ) {
+                Text(
+                    text = if (letter.events.isEmpty()) {
+                        "Being written"
+                    } else {
+                        "${happened.size} of ${letter.events.size} entries"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MvColors.InkSoft,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         if (happened.isEmpty()) {
-            Text(
-                text = "The first page is still blank. The messenger has just set off " +
-                    "and will write here as the journey unfolds.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MvColors.InkSoft,
-                fontStyle = FontStyle.Italic,
-            )
-        } else {
-            happened.forEachIndexed { index, event ->
-                if (index > 0) {
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 6.dp)
-                            .width(1.dp)
-                            .height(10.dp),
-                    ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            drawLine(
-                                color = MvColors.Sand,
-                                start = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
-                                end = androidx.compose.ui.geometry.Offset(
-                                    size.width / 2f,
-                                    size.height,
-                                ),
-                                strokeWidth = size.width,
-                            )
-                        }
-                    }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MvColors.PaperDeep,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "The first page is still blank.",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MvColors.Ink,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "The messenger has just set off and will write here as the journey unfolds.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MvColors.InkSoft,
+                        fontStyle = FontStyle.Italic,
+                    )
                 }
-                DiaryEntry(event = event)
+            }
+        } else {
+            grouped.forEachIndexed { groupIndex, (dayLabel, dayEvents) ->
+                if (groupIndex > 0) {
+                    Spacer(Modifier.height(14.dp))
+                }
+                DiaryDayHeader(label = dayLabel, dayNumber = groupIndex + 1)
+                Spacer(Modifier.height(10.dp))
+                dayEvents.forEachIndexed { index, event ->
+                    DiaryEntry(
+                        event = event,
+                        showConnectorBelow = index < dayEvents.lastIndex,
+                    )
+                }
             }
         }
 
         if (next != null) {
             Spacer(Modifier.height(14.dp))
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MvColors.PaperDeep,
+                border = BorderStroke(1.dp, MvColors.Sand),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MvIcon(
-                        kind = MvIconKind.CLOCK,
-                        size = 15.dp,
-                        tint = MvColors.Terracotta,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Next: ${next.title} · ${formatEventDate(next.eventAtEpochMillis)} " +
-                            "at ${formatEventTime(next.eventAtEpochMillis)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MvColors.InkSoft,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MvColors.Terracotta.copy(alpha = 0.14f),
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            MvIcon(
+                                kind = MvIconKind.CLOCK,
+                                size = 14.dp,
+                                tint = MvColors.Terracotta,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        SectionLabel("Up next", color = MvColors.Terracotta)
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = "${next.title} · ${formatEventDate(next.eventAtEpochMillis)} " +
+                                "at ${formatEventTime(next.eventAtEpochMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MvColors.InkSoft,
+                        )
+                    }
                 }
+            }
+        } else if (happened.isNotEmpty() && letter.isDeliveredAt(nowEpochMillis)) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MvIcon(kind = MvIconKind.CHECK, size = 14.dp, tint = MvColors.Sage)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Final page of this journey.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MvColors.Sage,
+                    fontStyle = FontStyle.Italic,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DiaryEntry(event: JourneyEvent) {
-    val accent = journeyEventColor(event.type)
-    Row(Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .padding(top = 3.dp)
-                .size(13.dp),
+private fun DiaryDayHeader(
+    label: String,
+    dayNumber: Int,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MvColors.PaperDeep,
+            border = BorderStroke(1.dp, MvColors.Sand),
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(color = accent.copy(alpha = 0.18f), radius = size.minDimension / 2f)
-                drawCircle(color = accent, radius = size.minDimension / 4.2f)
-            }
+            Text(
+                text = "Day $dayNumber · $label",
+                style = MaterialTheme.typography.labelSmall,
+                color = MvColors.Ink,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MvColors.Sand.copy(alpha = 0.8f),
+        )
+    }
+}
+
+@Composable
+private fun DiaryEntry(
+    event: JourneyEvent,
+    showConnectorBelow: Boolean,
+) {
+    val accent = journeyEventColor(event.type)
+    Row(Modifier.fillMaxWidth()) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(28.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                modifier = Modifier.size(28.dp),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    MvIcon(
+                        kind = journeyEventIcon(event.type),
+                        size = 14.dp,
+                        tint = accent,
+                        strokeWidth = 1.6.dp,
+                    )
+                }
+            }
+            if (showConnectorBelow) {
+                Box(
+                    modifier = Modifier
+                        .width(1.5.dp)
+                        .height(34.dp),
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawLine(
+                            color = MvColors.Sand,
+                            start = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
+                            strokeWidth = size.width,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = if (showConnectorBelow) 12.dp else 2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(journeyEventLabel(event.type), color = accent)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = formatEventTime(event.eventAtEpochMillis),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MvColors.InkSoft,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = event.title,
                 style = MaterialTheme.typography.titleSmall,
@@ -388,7 +562,7 @@ private fun DiaryEntry(event: JourneyEvent) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = eventMeta(event),
+                text = eventPlaceMeta(event),
                 style = MaterialTheme.typography.labelSmall,
                 color = MvColors.Terracotta,
             )
@@ -402,14 +576,12 @@ private fun DiaryEntry(event: JourneyEvent) {
     }
 }
 
-private fun eventMeta(event: JourneyEvent): String {
+private fun eventPlaceMeta(event: JourneyEvent): String {
     val parts = buildList {
         add(event.placeName)
         if (event.country.isNotBlank() && event.country != event.placeName) {
             add(event.country)
         }
-        add(formatEventDate(event.eventAtEpochMillis))
-        add(formatEventTime(event.eventAtEpochMillis))
     }
-    return parts.distinct().joinToString(" · ")
+    return parts.distinct().joinToString(", ")
 }

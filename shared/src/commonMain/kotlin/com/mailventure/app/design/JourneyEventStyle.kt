@@ -29,3 +29,16 @@ fun journeyEventLabel(type: JourneyEventType): String = when (type) {
     JourneyEventType.APPROACH -> "Approach"
     JourneyEventType.ARRIVAL -> "Arrival"
 }
+
+fun journeyEventIcon(type: JourneyEventType): MvIconKind = when (type) {
+    JourneyEventType.DEPARTURE -> MvIconKind.SEND
+    JourneyEventType.CITY_STOP -> MvIconKind.PIN
+    JourneyEventType.CAFE -> MvIconKind.SPARKLE
+    JourneyEventType.REST -> MvIconKind.COMPASS
+    JourneyEventType.MEETING -> MvIconKind.PERSON
+    JourneyEventType.WEATHER -> MvIconKind.GLOBE
+    JourneyEventType.BORDER -> MvIconKind.MAP
+    JourneyEventType.DELAY -> MvIconKind.CLOCK
+    JourneyEventType.APPROACH -> MvIconKind.COMPASS
+    JourneyEventType.ARRIVAL -> MvIconKind.CHECK
+}

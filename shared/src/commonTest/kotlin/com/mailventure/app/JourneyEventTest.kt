@@ -6,6 +6,7 @@ import com.mailventure.app.domain.RoutePlanner
 import com.mailventure.app.domain.countUnreadUpdates
 import com.mailventure.app.domain.formatUpdateHeadline
 import com.mailventure.app.domain.journeyUpdates
+import com.mailventure.app.domain.sortedDiaryEvents
 import com.mailventure.app.model.AdventureLevel
 import com.mailventure.app.model.JourneyEvent
 import com.mailventure.app.model.JourneyEventType
@@ -237,6 +238,33 @@ class JourneyEventTest {
 
         assertEquals("Just now", formatRelativeTime(now - 10_000L, now))
         assertEquals("2h ago", formatRelativeTime(recentTime, now))
+    }
+
+    @Test
+    fun sortedDiaryEventsOrdersByTimestampThenSequenceAndFiltersFuture() {
+        val base = 1_700_000_000_000L
+        val e1 = JourneyEvent(
+            key = "late-seq-early-time",
+            sequence = 5,
+            type = JourneyEventType.CITY_STOP,
+            title = "First",
+            narrative = "First.",
+            placeName = "Bordeaux",
+            country = "France",
+            latitude = 44.8,
+            longitude = -0.5,
+            progress = 0.2f,
+            eventAtEpochMillis = base + 1000L,
+        )
+        val e2 = e1.copy(key = "early-seq-late-time", sequence = 1, eventAtEpochMillis = base + 2000L)
+        val e3 = e1.copy(key = "same-time-seq-2", sequence = 2, eventAtEpochMillis = base + 2000L)
+        val future = e1.copy(key = "future", sequence = 6, eventAtEpochMillis = base + 5000L)
+
+        val sorted = sortedDiaryEvents(listOf(future, e3, e2, e1), nowEpochMillis = base + 3000L)
+        assertEquals(
+            listOf("late-seq-early-time", "early-seq-late-time", "same-time-seq-2"),
+            sorted.map { it.key },
+        )
     }
 
     @Test

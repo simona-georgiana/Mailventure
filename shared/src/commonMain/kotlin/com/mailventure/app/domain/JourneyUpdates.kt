@@ -1,11 +1,26 @@
 package com.mailventure.app.domain
 
+import com.mailventure.app.model.JourneyEvent
 import com.mailventure.app.model.JourneyEventType
 import com.mailventure.app.model.JourneyUpdate
 import com.mailventure.app.model.Letter
 import com.mailventure.app.model.LetterBox
 
 private const val FIRST_RUN_WINDOW_MILLIS = 24L * 60L * 60L * 1000L
+
+/**
+ * Returns diary entries that have already occurred, strictly ordered by
+ * [JourneyEvent.eventAtEpochMillis] then [JourneyEvent.sequence].
+ */
+fun sortedDiaryEvents(
+    events: List<JourneyEvent>,
+    nowEpochMillis: Long,
+): List<JourneyEvent> = events
+    .filter { it.eventAtEpochMillis <= nowEpochMillis }
+    .sortedWith(
+        compareBy<JourneyEvent> { it.eventAtEpochMillis }
+            .thenBy { it.sequence },
+    )
 
 /**
  * Every diary moment that has already happened, newest first. The sender and

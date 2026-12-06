@@ -51,12 +51,14 @@ import com.mailventure.app.design.PrimaryButton
 import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.design.TransportGlyph
 import com.mailventure.app.domain.JourneyMath
+import com.mailventure.app.domain.RoutePlanner
 import com.mailventure.app.model.AdventureLevel
 import com.mailventure.app.model.City
 import com.mailventure.app.model.LetterDraft
 import com.mailventure.app.model.Personality
 import com.mailventure.app.model.Profile
 import com.mailventure.app.model.Transport
+import com.mailventure.app.util.formatDistance
 import com.mailventure.app.util.formatDuration
 import kotlinx.coroutines.delay
 
@@ -531,6 +533,53 @@ private fun StepRoute(
             style = MaterialTheme.typography.bodySmall,
             color = MvColors.Postmark,
         )
+    } else if (destination != null) {
+        val distanceKm = remember(origin, destination) {
+            JourneyMath.distanceKm(origin, destination)
+        }
+        val plannedStops = remember(origin, destination, transport) {
+            transport?.let { RoutePlanner.plan(origin, destination, it).waypoints.size }
+        }
+        val estimate = remember(origin, destination, transport, personality, adventure) {
+            transport?.let {
+                formatDuration(
+                    JourneyMath.estimatedDurationMillis(
+                        origin = origin,
+                        destination = destination,
+                        transport = it,
+                        personality = personality ?: Personality.REGULAR,
+                        adventureLevel = adventure,
+                    ),
+                )
+            }
+        }
+        Postcard(color = MvColors.PaperDeep) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MvIcon(MvIconKind.GLOBE, size = 16.dp, tint = MvColors.Terracotta)
+                Spacer(Modifier.width(8.dp))
+                SectionLabel("Route preview")
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = formatDistance(distanceKm),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MvColors.Ink,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = when {
+                    estimate != null && plannedStops != null && plannedStops > 0 ->
+                        "Estimated journey: about $estimate · $plannedStops intermediate stop" +
+                            if (plannedStops == 1) "" else "s"
+                    estimate != null ->
+                        "Estimated journey: about $estimate · direct route"
+                    else ->
+                        "Choose a transport below to see the estimated journey time."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MvColors.InkSoft,
+            )
+        }
     }
 
     Spacer(Modifier.height(2.dp))
@@ -637,6 +686,14 @@ private fun StepMessenger(
             "Route",
             if (destination != null) {
                 "${origin.name} → ${destination.name}"
+            } else {
+                "—"
+            },
+        )
+        ReviewRow(
+            "Distance",
+            if (destination != null) {
+                formatDistance(JourneyMath.distanceKm(origin, destination))
             } else {
                 "—"
             },

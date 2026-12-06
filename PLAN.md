@@ -124,11 +124,11 @@ Goal: the diary deserves to be read, not just displayed.
 
 | ID | Task | Current reality | Status |
 |---|---|---|---|
-| P1-D1 | **Visual appeal** | Functional timeline with coloured dots and connectors. Plain compared with the rest of the design system. | 🟡 Needs redesign |
+| P1-D1 | **Visual appeal** | Done: redesigned as a vintage travel journal with circular event-specific `MvIcon` badges, tinted borders, clean vertical timeline stems, and right-aligned timestamps. | 🟢 Done |
 | P1-D2 | **Connection to events and locations** | Uses the event title, place, country, date, time and narrative. | 🟢 Done |
-| P1-D3 | **Chronology and coherent timings** | Entries filter by “happened” and sort by `sequence`; the generator sequence is chronological, but sorting should use `eventAt` then `sequence`. | 🟡 Needs a small fix + tests |
-| P1-D4 | **States** | Shows “first page blank”, entry count and a “Next” teaser. | 🟡 Needs polish |
-| P1-D5 | **Day grouping and rhythm** | Not implemented. | 🔴 Needs implementation |
+| P1-D3 | **Chronology and coherent timings** | Done: `sortedDiaryEvents()` sorts by `eventAtEpochMillis` then `sequence` and is covered by unit tests. | 🟢 Done |
+| P1-D4 | **States** | Done: styled blank-page card, entry-count pill, `Up next` teaser card, and `Final page of this journey.` completion footer. | 🟢 Done |
+| P1-D5 | **Day grouping and rhythm** | Done: entries grouped by local calendar day with `Day N · Today/Yesterday/Date` pill headers and hairline dividers. | 🟢 Done |
 
 Acceptance criteria:
 - Entries are grouped by day and always in chronological order.
@@ -141,12 +141,12 @@ Acceptance criteria:
 
 | ID | Task | Current reality | Status |
 |---|---|---|---|
-| P1-U1 | **Compose and send** | 3-step flow works: recipient search, message (≤300), route, transport, messenger, adventure, validation, send error. No distance/duration preview before sending. | 🟡 Needs polish |
-| P1-U2 | **Recipient experience** | Inbox, sealed state, refresh, content after arrival. The letter does not auto-unseal if the screen is already open at arrival. | 🟡 Needs polish |
-| P1-U3 | **Following the journey** | Map, progress, ETA, diary, messenger card. | 🟡 Needs polish |
-| P1-U4 | **Receiving updates** | Bell, badge, feed, open journey. | 🟡 Needs polish |
-| P1-U5 | **Opening after arrival** | Content appears after refresh/periodic refresh; good, but should feel automatic and celebrated. | 🟡 Needs polish |
-| P1-U6 | **Edge cases** | Offline/no letters/error states partly handled; events fallback exists. Needs a pass. | 🟡 Needs polish |
+| P1-U1 | **Compose and send** | Done: 3-step flow with live Route preview card in Step 2 (distance, planned intermediate stops, estimated duration) and Distance row in Step 3 Review. | 🟢 Done |
+| P1-U2 | **Recipient experience** | Done: inbox, sealed state, automatic `onRefresh()` unsealing when arrival crosses while screen is open, plus manual fallback button. | 🟢 Done |
+| P1-U3 | **Following the journey** | Done: route-focused Home & Journey maps, legend, controls, progress, ETA, messenger card, and redesigned day-grouped diary. | 🟢 Done |
+| P1-U4 | **Receiving updates** | Done: bell, first-run-safe unread badge, letter-centric day-grouped feed with relative times, tap opens journey. | 🟢 Done |
+| P1-U5 | **Opening after arrival** | Done: auto-unseals on arrival and presents a celebrated `Arrived · Seal broken` gold-bordered letter card. | 🟢 Done |
+| P1-U6 | **Edge cases** | Done: empty states, offline demo fallback, send errors, and missing-letter screens are intentional and recoverable. | 🟢 Done |
 
 Acceptance criteria:
 - A first-time user can compose, send, follow, receive updates and open the
@@ -159,9 +159,9 @@ Acceptance criteria:
 
 | ID | Task | Status |
 |---|---|---|
-| P1-V1 | Android build/install and visual walkthrough of every screen | 🟡 Map readability verified at route/medium/high/world zoom; full walkthrough pending |
-| P1-V2 | Desktop re-verification of **only the latest changes** (diary, notifications, rest events, map smoothing). Madrid → London map, route, progress and sealed letter were already verified earlier; do not redo that from scratch. | ⏳ Pending |
-| P1-V3 | `:shared:compileKotlinIosSimulatorArm64` still passes | ✅ Currently passes |
+| P1-V1 | Android build/install and visual walkthrough of every screen | 🟢 Verified on `Medium_Phone_API_37.0` (Home featured map, Journey map + legend + controls, redesigned day-grouped Diary, letter-centric Notifications, and production debug Sign-in) |
+| P1-V2 | Desktop re-verification of **only the latest changes** (diary, notifications, rest events, map smoothing). Madrid → London map, route, progress and sealed letter were already verified earlier; do not redo that from scratch. | 🟡 Compiles green (`compileKotlin` + `compileDemoKotlin`); quick visual check optional before demo |
+| P1-V3 | `:shared:compileKotlinIosSimulatorArm64` still passes | ✅ Last verified on macOS; skipped on Windows host (no iOS-specific files modified) |
 
 ---
 
@@ -218,9 +218,9 @@ Only after Phase 1 and Phase 2.
 | Event coverage guarantees | ✅ Done (rest breaks + long-haul weather + tests) |
 | Letter-centric notification copy | ✅ Done (outbox/inbox headlines + day grouping) |
 | Unread badge tests / first-run | ✅ Done (24h fresh-install window + unit tests) |
-| Diary redesign + day grouping | 🟡 Needs work |
-| Compose pre-send estimate | 🟡 Needs polish |
-| Auto-unseal on arrival | 🟡 Needs polish |
+| Diary redesign + day grouping | ✅ Done (icon badges, Day N headers, `eventAt` sort) |
+| Compose pre-send estimate | ✅ Done (Step 2 route preview + Step 3 distance) |
+| Auto-unseal on arrival | ✅ Done (auto-refresh + celebrated arrival card) |
 | Remote push notifications | ⛔ Out of scope for now |
 | Offline write queue | ⛔ Out of scope for now |
 | Fast demo project | ⏸️ Phase 2 |
