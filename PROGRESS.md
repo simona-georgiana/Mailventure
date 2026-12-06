@@ -1,10 +1,10 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-06
+> **Snapshot:** 2026-12-06 (after P1-M1)
 > **Branch:** `main`
-> **Last code/docs commit before this update:** `123c952` — *Document the
-> Mailventure roadmap and current progress*
-> **Remote:** `origin/main` was at `123c952` when this snapshot was taken.
+> **Last code/docs commit before this update:** `b282b86` — *Re-prioritise the
+> roadmap around the demo video*
+> **Remote:** `origin/main` was at `b282b86` when this snapshot was taken.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -32,20 +32,24 @@ dirty in the working tree, what is blocked, and the precise next action.
 
 - The app is functionally complete but **not yet polished enough for the video**.
 - The biggest visible gaps are:
-  1. the messenger **jumps** between clock ticks instead of moving smoothly;
-  2. the route is thin and has no legend;
-  3. **rest-break events do not exist**;
-  4. notifications use raw event titles instead of “Your letter stopped in …”;
-  5. the diary timeline is functional but visually plain;
-  6. arrival does not auto-unseal a letter that is already open;
-  7. no distance/duration preview before sending.
+  1. the route is thin and has no legend;
+  2. **rest-break events do not exist**;
+  3. notifications use raw event titles instead of “Your letter stopped in …”;
+  4. the diary timeline is functional but visually plain;
+  5. arrival does not auto-unseal a letter that is already open;
+  6. no distance/duration preview before sending.
+- **P1-M1 is done and verified.** The messenger now samples wall-clock time on
+  every frame and glides along the planned polyline between coarse refreshes.
+  Country outlines are cached per viewport and transformed by the camera, so the
+  animation no longer re-tessellates the atlas each frame.
 - **Android** was visually verified for the latest map/route/diary/notifications
-  build. **Desktop** was previously verified for the Madrid → London map, route,
+  build, including route zoom, zoom-out and full-world Reset after the cache
+  change. **Desktop** was previously verified for the Madrid → London map, route,
   progress and sealed letter; only the **new** changes need re-verification.
 - The production `journey_events` table is still **absent** (`PGRST205`), so the
   diary uses the deterministic local fallback. That is intentional for now.
-- The whole journey-upgrade changeset is **uncommitted** (see §4).
-- Only `PLAN.md` and `PROGRESS.md` are being updated and committed in this step.
+- The journey-upgrade changeset is being committed as a working checkpoint in
+  this step (see §4), together with this documentation.
 
 ---
 
@@ -55,15 +59,19 @@ Verified on 2026-12-06:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 46 tests / 9 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 47 tests / 9 classes, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
 | `./gradlew :shared:compileKotlinIosSimulatorArm64` | ✅ |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
 
 Test classes: `JourneyEventTest` (6), `JourneyMathTest` (6),
-`JourneyRouteTest` (7), `LetterJourneyTest` (7), `MapCameraTest` (9),
+`JourneyRouteTest` (8), `LetterJourneyTest` (7), `MapCameraTest` (9),
 `ProfileAndDeliveryTest` (5), `SharedCommonTest` (1), `SupabaseClientTest` (3),
 `WorldAtlasTest` (2).
+
+The new `JourneyRouteTest.frameSampledProgressMovesTheMessengerSmoothlyAlongTheRoute`
+samples the wall clock across a full journey in 600 steps and asserts monotonic
+progress and short, continuous steps along the real polyline.
 
 APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 
@@ -74,9 +82,11 @@ APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 Legend: 🟢 done · 🟡 works but needs polish · 🔴 not implemented · ⏳ pending
 
 ### P1-M — World map
-- 🟡 **P1-M1 Smooth messenger movement** — position is recomputed only when
-  `nowEpochMillis` changes (10 s production, 1 s demo), so the marker jumps.
-  No frame interpolation or animation. **This is the next task.**
+- 🟢 **P1-M1 Smooth messenger movement** — a `withFrameNanos` loop samples
+  `currentTimeMillis()` each frame and writes a `MutableFloatState` read inside
+  the Canvas draw scope. The marker follows `route.positionAt(progress)` along
+  the real polyline through waypoints; the server-authored journey window is
+  unchanged. The loop sleeps until departure and stops at arrival.
 - 🟡 **P1-M2 Route clarity** — real polyline exists; travelled = 3 dp terracotta,
   remaining = 2 dp dashed gold. Thin over busy land; no legend.
 - 🟡 **P1-M3 Country detail** — 177 Natural Earth 1:110m countries, fills,
@@ -87,8 +97,11 @@ Legend: 🟢 done · 🟡 works but needs polish · 🔴 not implemented · ⏳ 
   zoom 1–6. No double-tap, no “focus route”, no zoom indicator; camera changes
   instantly.
 - 🟢 **P1-M6 Vintage aesthetic** — palette, graticule, compass, paper cards.
-- 🔴 **P1-M7 Rendering performance** — country paths are rebuilt every
-  recomposition. Smooth animation needs cached paths.
+- 🟢 **P1-M7 Rendering performance** — country rings are projected once per
+  viewport and cached as `AtlasPath` objects. The camera is applied with a
+  draw-time transform plus zoom-compensated border strokes, so animation frames
+  no longer rebuild 177 country paths. Route splitting per frame only touches
+  the short polyline.
 - 🟡 **P1-M8 Home featured map** — shows full world, not route-focused.
 
 Relevant files: `ui/map/WorldMap.kt` (840 lines), `ui/map/MapCamera.kt` (136),
@@ -164,113 +177,106 @@ Relevant files: `ui/compose/ComposeLetterScreen.kt`,
 
 ---
 
-## 4. Uncommitted changes (important for hand-off)
+## 4. Working tree and P1-M1 checkpoint
 
-The journey-upgrade changeset is in the working tree and **not committed**
-(except `PLAN.md` / `PROGRESS.md`, which are being updated now). If the session
-ends, this is the state to preserve.
+P1-M1 is complete. The whole journey-upgrade changeset (map, routes, events,
+diary, notifications, demo scaffolding, migrations-as-files and tools) is being
+committed together with this documentation as the **P1-M1 checkpoint**, because
+the new `WorldMap` depends on those files and the repository must build at every
+commit. The exact commit hash and push state are recorded in §8.
 
-**Modified (tracked):**
-- `README.md`, `docs/SUPABASE_SETUP.md`
-- `androidApp/build.gradle.kts`, `androidApp/src/main/AndroidManifest.xml`,
-  `androidApp/src/main/kotlin/com/mailventure/app/MainActivity.kt`
-- `desktopApp/build.gradle.kts`
-- `shared/src/androidMain/.../data/auth/SessionStore.android.kt`
-- `shared/src/commonMain/.../App.kt`, `AppContainer.kt`,
-  `data/LetterRepository.kt`, `data/auth/SessionStore.kt`,
-  `data/remote/Dto.kt`, `data/remote/RemoteLetterRepository.kt`,
-  `domain/JourneyMath.kt`, `model/Letter.kt`,
-  `ui/MailventureApp.kt`, `ui/MailventureRoot.kt`, `ui/auth/AuthScreens.kt`,
-  `ui/home/HomeScreen.kt`, `ui/map/JourneyScreen.kt`, `ui/map/WorldMap.kt`,
-  `util/Formatting.kt`
-- `shared/src/desktopMain/.../data/auth/SessionStore.desktop.kt`
-- `shared/src/iosMain/.../data/auth/SessionStore.ios.kt`
+The checkpoint contains:
 
-**New (untracked):**
-- `desktopApp/src/demo/`
-- `docs/DEMO_SETUP.md`
-- `shared/src/androidMain/.../data/NotificationStore.android.kt`
-- `shared/src/commonMain/composeResources/files/world_atlas.json`
-- `shared/src/commonMain/.../AppConfig.kt`
-- `shared/src/commonMain/.../data/JourneyPlaces.kt`
-- `shared/src/commonMain/.../data/NotificationStore.kt`
-- `shared/src/commonMain/.../demo/`
-- `shared/src/commonMain/.../design/JourneyEventStyle.kt`
-- `shared/src/commonMain/.../domain/JourneyEventGenerator.kt`
-- `shared/src/commonMain/.../domain/JourneyRoute.kt`
-- `shared/src/commonMain/.../domain/JourneyUpdates.kt`
-- `shared/src/commonMain/.../model/JourneyEvent.kt`
-- `shared/src/commonMain/.../model/JourneyUpdate.kt`
-- `shared/src/commonMain/.../ui/map/MapCamera.kt`
-- `shared/src/commonMain/.../ui/map/WorldAtlas.kt`
-- `shared/src/commonMain/.../ui/notifications/`
-- `shared/src/commonTest/.../JourneyEventTest.kt`
-- `shared/src/commonTest/.../JourneyRouteTest.kt`
-- `shared/src/commonTest/.../WorldAtlasTest.kt`
-- `shared/src/commonTest/.../ui/`
-- `shared/src/desktopMain/.../data/NotificationStore.desktop.kt`
-- `shared/src/iosMain/.../data/NotificationStore.ios.kt`
-- `supabase/demo/`
-- `supabase/migrations/0002_journey_events.sql`
-- `tools/build_journey_places.py`
-- `tools/build_world_atlas.py`
+**Map and motion**
+- `ui/map/WorldMap.kt` — frame-driven messenger progress, cached atlas paths,
+  camera transformed at draw time.
+- `ui/map/MapCamera.kt`, `ui/map/WorldAtlas.kt`,
+  `composeResources/files/world_atlas.json` — camera math and Natural Earth
+  atlas.
+- `domain/JourneyRoute.kt`, `data/JourneyPlaces.kt`,
+  `tools/build_journey_places.py`, `tools/build_world_atlas.py` — planned
+  polylines and generated geography.
 
-> `desktopApp/bin/` exists locally but is ignored by `.gitignore`.
+**Journey story**
+- `domain/JourneyEventGenerator.kt`, `domain/JourneyUpdates.kt`,
+  `model/JourneyEvent.kt`, `model/JourneyUpdate.kt`,
+  `design/JourneyEventStyle.kt` — deterministic events and update ordering.
+- `model/Letter.kt`, `domain/JourneyMath.kt`, `util/Formatting.kt`,
+  `data/LetterRepository.kt`, `data/remote/Dto.kt`,
+  `data/remote/RemoteLetterRepository.kt` — events in the letter model and
+  remote merge/fallback.
+
+**UI and notifications**
+- `ui/map/JourneyScreen.kt`, `ui/home/HomeScreen.kt`,
+  `ui/notifications/`, `ui/MailventureApp.kt`, `ui/MailventureRoot.kt`,
+  `ui/auth/AuthScreens.kt`, `App.kt`, `AppContainer.kt` — diary, feed, badge and
+  navigation.
+- `data/NotificationStore.kt` plus Android/Desktop/iOS actuals.
+
+**Demo and backend files (never applied to production)**
+- `shared/src/commonMain/.../demo/`, `desktopApp/src/demo/`, `AppConfig.kt`,
+  `docs/DEMO_SETUP.md`, `supabase/demo/`,
+  `supabase/migrations/0002_journey_events.sql`.
+- Android manifest/build and session stores updated for the demo build type.
+
+**Tests and docs**
+- `JourneyEventTest`, `JourneyRouteTest`, `WorldAtlasTest`,
+  `commonTest/.../ui/`, `PLAN.md`, `PROGRESS.md`, `README.md`,
+  `docs/SUPABASE_SETUP.md`.
+
+`0002_journey_events.sql` is committed **as a file only** and has **not** been
+applied to production.
 
 ---
 
 ## 5. Known bugs and limitations
 
-1. **Messenger jumps** between clock ticks (`P1-M1`).
-2. **Route is thin** and hard to follow over land (`P1-M2`).
-3. **No rest-break event type** (`P1-E1`).
-4. **No coverage guarantee** for events on short/repeated-country routes
+1. **Route is thin** and hard to follow over land (`P1-M2`).
+2. **No rest-break event type** (`P1-E1`).
+3. **No coverage guarantee** for events on short/repeated-country routes
    (`P1-E7`).
-5. **Notifications are not letter-centric** (`P1-N1`).
-6. **Badge first-run** can count all historical events (`P1-N3`).
-7. **Diary sorts by sequence**, not `eventAt` (`P1-D3`).
-8. **No day grouping** in the diary (`P1-D5`).
-9. **No auto-unseal** when a letter arrives while open (`P1-U2`).
-10. **No pre-send distance/duration preview** (`P1-U1`).
-11. **Production `journey_events` missing** — intentional until Phase 3.
-12. **`0002` does not allow REST** — must be updated before Phase 3.
-13. **Remote push** not implemented (out of scope for now).
-14. **iOS unverified** (no Xcode).
-15. **Demo backend blank** (Phase 2).
-16. Compiler deprecation warnings remain (non-blocking).
+4. **Notifications are not letter-centric** (`P1-N1`).
+5. **Badge first-run** can count all historical events (`P1-N3`).
+6. **Diary sorts by sequence**, not `eventAt` (`P1-D3`).
+7. **No day grouping** in the diary (`P1-D5`).
+8. **No auto-unseal** when a letter arrives while open (`P1-U2`).
+9. **No pre-send distance/duration preview** (`P1-U1`).
+10. **Production `journey_events` missing** — intentional until Phase 3.
+11. **`0002` does not allow REST** — must be updated before Phase 3.
+12. **Remote push** not implemented (out of scope for now).
+13. **iOS unverified** (no Xcode).
+14. **Demo backend blank** (Phase 2).
+15. Compiler deprecation warnings remain (non-blocking).
+16. **Smooth-motion screenshots** — the production account used for verification
+    has no in-flight letter, and journey durations must not be shortened. Motion
+    is therefore covered by the frame-sampling unit test plus code review; the
+    cached atlas was visually checked at route zoom, after zoom-out and at full
+    world. A fast demo journey will provide the visual motion proof in Phase 2.
 
 Resolved / not bugs:
 - Desktop is **not** untested. Madrid → London map, route, progress and sealed
   letter were verified earlier. Only the newest changes need checking.
 - The recipient cannot write events; that is deliberate anti-tampering.
+- The messenger no longer jumps between clock ticks (`P1-M1`).
 
 ---
 
 ## 6. Exact next action
 
-**P1-M1 — make the messenger move smoothly along the route.**
+**P1-M2 — make the route clearer.**
 
-Implementation notes for the next session:
-- Root cause: `WorldMap` receives a coarse `nowEpochMillis` tick from
-  `rememberNow` (10 s production, 1 s demo) and draws at
-  `letter.progressAt(nowEpochMillis)`.
-- Add a frame-driven/interpolated progress so the marker glides between ticks,
-  while still converging on the true wall-clock position.
-- **Cache the projected country and route paths** so a 60 fps animation does not
-  re-tessellate 177 countries × 6,237 points every frame. Rebuild the cache only
-  when the viewport or camera changes.
-- Keep the messenger on the polyline (use `route.positionAt`), keep the bearing
-  correct, and keep seam copies working.
-- Add a small unit test for any new pure interpolation helper.
-- Files: `ui/map/WorldMap.kt`, `ui/map/MapCamera.kt` (if a helper belongs there),
-  `ui/map/JourneyScreen.kt` / `ui/home/HomeScreen.kt` call sites,
-  `shared/src/commonTest/.../ui/map/`.
-- After this task: run the quality gates, visually check Android, commit code +
-  docs, push.
+The marker is now smooth; the next visible gap is that the 3 dp travelled line and
+2 dp dashed remaining line can disappear over busy land. Planned work:
+- Stronger but still vintage travelled/remaining strokes, a subtle paper-coloured
+  underlay or halo for contrast, and clearer endpoint emphasis.
+- A small, unobtrusive route legend (travelled / still to come).
+- Keep the existing polyline geometry, seam copies, camera fit and controls.
+- Add a short note/test only where useful; visual verification on Android.
+- Then run the quality gates, update `PLAN.md` / `PROGRESS.md`, commit and push.
 
-Then continue with `P1-M2` route clarity, `P1-M3` labels/detail, `P1-M4`
-navigation, `P1-E1` REST events, `P1-N1` notification wording, `P1-D1/D5` diary
-redesign, `P1-U*` UX, and finally `P1-V*` verification.
+Then continue with `P1-M3` labels/detail, `P1-M4` navigation, `P1-M8` home map,
+`P1-E1` REST events, `P1-N1` notification wording, `P1-D1/D5` diary redesign,
+`P1-U*` UX, and finally `P1-V*` verification.
 
 ---
 
@@ -292,12 +298,13 @@ Quality gates:
 ./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin
 ```
 
-Android install/run (emulator):
+Android install/run (emulator; `adb` may live outside `PATH`):
 
 ```bash
-adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
-adb shell am force-stop com.mailventure.app
-adb shell monkey -p com.mailventure.app -c android.intent.category.LAUNCHER 1
+export ADB="$HOME/Library/Android/sdk/platform-tools/adb"
+"$ADB" install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+"$ADB" shell am force-stop com.mailventure.app
+"$ADB" shell monkey -p com.mailventure.app -c android.intent.category.LAUNCHER 1
 ```
 
 ### Key files
@@ -336,4 +343,5 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-04 | Live Supabase connection, two-user delivery, sealed content verified |
 | 2026-12-05 | Demo scaffolding; Natural Earth atlas; realistic routes; events/diary/notifications groundwork; Android visual verification; tests |
 | 2026-12-06 (1) | Full inspection; confirmed `journey_events` missing in production; added initial `PLAN.md` and `PROGRESS.md` (commit `123c952`) |
-| 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps; this checkpoint |
+| 2026-12-06 (2) | Re-prioritised around the teacher video: Phase 1 app polish → Phase 2 demo → Phase 3 Supabase; documented concrete map/event/notification/diary/UX gaps |
+| 2026-12-06 (3) | **P1-M1 done**: frame-clock messenger motion along the real polyline; atlas paths cached per viewport with a draw-time camera transform; new route-continuity test (47 tests); all quality gates pass; Android route/zoom/Reset visually verified; journey-upgrade checkpoint committed and pushed |

@@ -4,9 +4,9 @@ import android.content.Context
 import com.mailventure.app.AndroidAppContext
 import com.mailventure.app.data.remote.MailventureJson
 
-actual class SessionStore {
+actual class SessionStore actual constructor(namespace: String) {
     private val prefs = AndroidAppContext.context
-        ?.getSharedPreferences("mailventure_session", Context.MODE_PRIVATE)
+        ?.getSharedPreferences("mailventure_session$namespace", Context.MODE_PRIVATE)
 
     actual fun load(): StoredSession? {
         val raw = prefs?.getString(KEY, null) ?: return null

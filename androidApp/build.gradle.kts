@@ -33,6 +33,8 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        manifestPlaceholders["appLabel"] = "Mailventure"
+        buildConfigField("boolean", "DEMO", "false")
     }
     packaging {
         resources {
@@ -47,6 +49,15 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // Separate installable app for the contest showcase. It uses the
+        // isolated demo backend and never affects the production build.
+        create("demo") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            manifestPlaceholders["appLabel"] = "Mailventure Demo"
+            buildConfigField("boolean", "DEMO", "true")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -54,5 +65,6 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }

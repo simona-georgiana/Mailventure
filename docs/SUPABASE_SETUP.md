@@ -43,10 +43,15 @@ New accounts can then sign in immediately after sign-up.
 2. Open [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql)
    from this repository.
 3. Paste the whole file into the editor and click **Run**.
-4. The script is idempotent, so it is safe to run again.
+4. Open [`supabase/migrations/0002_journey_events.sql`](../supabase/migrations/0002_journey_events.sql)
+   and run it the same way. It adds the journey diary table and the
+   membership-checked event sync function without changing existing letters.
+5. Both scripts are idempotent, so they are safe to run again.
 
 This creates the tables, enables Row Level Security, installs the
-server-authoritative `create_letter` function, and seeds all 38 cities.
+server-authoritative `create_letter` function, seeds all 38 cities, and adds the
+read-only journey diary. Event times are recomputed on the server from the
+letter's own journey window, so a client cannot move an arrival.
 
 ## 4. Copy the public credentials
 

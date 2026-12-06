@@ -24,11 +24,23 @@ object JourneyMath {
     private const val MIN_DURATION_MILLIS = 30L * 60L * 1000L
     private const val MAX_DURATION_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
-    fun distanceKm(from: City, to: City): Double {
-        val lat1 = from.latitude * PI / 180.0
-        val lat2 = to.latitude * PI / 180.0
-        val deltaLat = (to.latitude - from.latitude) * PI / 180.0
-        val deltaLon = (to.longitude - from.longitude) * PI / 180.0
+    fun distanceKm(from: City, to: City): Double = distanceKm(
+        fromLatitude = from.latitude,
+        fromLongitude = from.longitude,
+        toLatitude = to.latitude,
+        toLongitude = to.longitude,
+    )
+
+    fun distanceKm(
+        fromLatitude: Double,
+        fromLongitude: Double,
+        toLatitude: Double,
+        toLongitude: Double,
+    ): Double {
+        val lat1 = fromLatitude * PI / 180.0
+        val lat2 = toLatitude * PI / 180.0
+        val deltaLat = (toLatitude - fromLatitude) * PI / 180.0
+        val deltaLon = (toLongitude - fromLongitude) * PI / 180.0
 
         val a = sin(deltaLat / 2.0).pow(2) +
             cos(lat1) * cos(lat2) * sin(deltaLon / 2.0).pow(2)

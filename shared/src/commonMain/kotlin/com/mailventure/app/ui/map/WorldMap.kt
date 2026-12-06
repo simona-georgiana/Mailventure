@@ -5,47 +5,70 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mailventure.app.design.MvColors
+import com.mailventure.app.domain.JourneyRoute
+import com.mailventure.app.domain.RoutePlanner
 import com.mailventure.app.model.Letter
+import com.mailventure.app.util.currentTimeMillis
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.sqrt
 
 private data class GeoPoint(val longitude: Double, val latitude: Double)
 
@@ -165,17 +188,105 @@ private fun project(
     return Offset(x, y)
 }
 
-private fun quadraticPoint(
-    start: Offset,
-    control: Offset,
-    end: Offset,
-    t: Float,
-): Offset {
-    val mt = 1f - t
-    return Offset(
-        x = mt * mt * start.x + 2f * mt * t * control.x + t * t * end.x,
-        y = mt * mt * start.y + 2f * mt * t * control.y + t * t * end.y,
+/**
+ * Chooses the 360-degree copy of the route that sits inside the atlas. Most
+ * routes need no shift; transpacific ones are moved by one world width so the
+ * fit and the usual case stay simple.
+ */
+private fun routeLongitudeShift(route: JourneyRoute): Double {
+    if (route.points.isEmpty()) return 0.0
+    var minLon = Double.MAX_VALUE
+    var maxLon = -Double.MAX_VALUE
+    route.points.forEach { point ->
+        if (point.longitude < minLon) minLon = point.longitude
+        if (point.longitude > maxLon) maxLon = point.longitude
+    }
+    val centre = (minLon + maxLon) / 2.0
+    return when {
+        centre > 180.0 -> -360.0
+        centre < -180.0 -> 360.0
+        else -> 0.0
+    }
+}
+
+private fun fitCameraForRoute(
+    route: JourneyRoute,
+    longitudeShift: Double,
+    viewport: Size,
+    paddingPx: Float,
+): MapCamera {
+    if (viewport.width <= 0f || viewport.height <= 0f) return MapCamera()
+    val points = route.points.map {
+        project(
+            it.longitude + longitudeShift,
+            it.latitude,
+            viewport.width,
+            viewport.height,
+        )
+    }
+    return MapCamera.fitBounds(
+        points = points,
+        viewport = viewport,
+        paddingPx = paddingPx,
     )
+}
+
+/**
+ * A country outline projected into zoom-independent atlas coordinates.
+ *
+ * The camera is applied at draw time with a canvas transform, so this list can
+ * be reused for as long as the viewport size and the atlas data stay the same.
+ * That keeps the messenger animation from re-tessellating thousands of
+ * coastline points on every frame.
+ */
+private class AtlasPath(
+    val path: Path,
+    val tone: Color,
+    val minLongitude: Double,
+    val maxLongitude: Double,
+)
+
+private fun buildAtlasPaths(
+    atlas: List<AtlasCountry>,
+    viewport: Size,
+): List<AtlasPath> {
+    if (viewport.width <= 0f || viewport.height <= 0f) return emptyList()
+    return atlas.map { country ->
+        val path = Path().apply {
+            fillType = PathFillType.EvenOdd
+            country.rings.forEach { ring ->
+                var first = true
+                var index = 0
+                while (index + 1 < ring.size) {
+                    val projected = project(
+                        ring[index].toDouble(),
+                        ring[index + 1].toDouble(),
+                        viewport.width,
+                        viewport.height,
+                    )
+                    if (first) {
+                        moveTo(projected.x, projected.y)
+                        first = false
+                    } else {
+                        lineTo(projected.x, projected.y)
+                    }
+                    index += 2
+                }
+                close()
+            }
+        }
+        val tone = when (((country.name.hashCode() % 3) + 3) % 3) {
+            0 -> MvColors.Land
+            1 -> lerp(MvColors.Land, MvColors.PaperDeep, 0.18f)
+            else -> lerp(MvColors.Land, MvColors.Sand, 0.16f)
+        }
+        AtlasPath(
+            path = path,
+            tone = tone,
+            minLongitude = country.minLongitude,
+            maxLongitude = country.maxLongitude,
+        )
+    }
 }
 
 @Composable
@@ -187,8 +298,9 @@ fun WorldMap(
     showLabels: Boolean = true,
     showCompass: Boolean = true,
 ) {
-    val progress = letter.progressAt(nowEpochMillis)
     val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val atlas = rememberWorldAtlas()
     val labelStyle = TextStyle(
         color = MvColors.Cream,
         fontSize = 10.sp,
@@ -199,9 +311,88 @@ fun WorldMap(
             blurRadius = 3f,
         ),
     )
+    val countryLabelStyle = TextStyle(
+        color = MvColors.Ink.copy(alpha = 0.48f),
+        fontSize = 9.sp,
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.7.sp,
+    )
+    val waypointLabelStyle = TextStyle(
+        color = MvColors.Ink.copy(alpha = 0.78f),
+        fontSize = 8.sp,
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.Medium,
+    )
+    val route = remember(letter.id, letter.origin.id, letter.destination.id, letter.transport) {
+        RoutePlanner.plan(letter.origin, letter.destination, letter.transport)
+    }
+    val routeShift = remember(route) { routeLongitudeShift(route) }
+    val routePaddingPx = with(density) { 36.dp.toPx() }
 
-    var zoom by remember { mutableStateOf(1f) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    var viewport by remember { mutableStateOf(Size.Zero) }
+    var camera by remember(letter.id) { mutableStateOf(MapCamera()) }
+    var autoFocused by remember(letter.id) { mutableStateOf(false) }
+
+    // The coarse clock refresh (10–15 s) still drives the ETA text elsewhere.
+    // The marker itself samples wall-clock time on every frame so it glides
+    // along the route instead of jumping between ticks. The journey window
+    // remains the server-authored one, so the timing is unchanged.
+    val smoothProgress = remember(
+        letter.id,
+        letter.journeyStartEpochMillis,
+        letter.journeyEndEpochMillis,
+    ) {
+        mutableFloatStateOf(letter.progressAt(nowEpochMillis))
+    }
+
+    LaunchedEffect(
+        letter.id,
+        letter.journeyStartEpochMillis,
+        letter.journeyEndEpochMillis,
+    ) {
+        while (true) {
+            val now = currentTimeMillis()
+            when {
+                now < letter.journeyStartEpochMillis -> {
+                    smoothProgress.floatValue = 0f
+                    delay(
+                        (letter.journeyStartEpochMillis - now)
+                            .coerceIn(50L, 1_000L),
+                    )
+                }
+                now >= letter.journeyEndEpochMillis -> {
+                    smoothProgress.floatValue = 1f
+                    break
+                }
+                else -> {
+                    smoothProgress.floatValue = letter.progressAt(now)
+                    // Wait for the next frame before sampling again. Reading
+                    // this state inside the Canvas draw scope invalidates only
+                    // the map drawing, not the whole screen.
+                    withFrameNanos { }
+                }
+            }
+        }
+    }
+
+    // Country outlines are expensive to project, so cache them per viewport.
+    // The camera is applied as a draw-time transform, which lets the animation
+    // reuse this cache for every frame while zooming and panning stay correct.
+    val atlasPaths = remember(atlas, viewport) {
+        buildAtlasPaths(atlas, viewport)
+    }
+
+    LaunchedEffect(letter.id, viewport, interactive, route, routeShift) {
+        if (viewport.width > 0f && viewport.height > 0f) {
+            if (interactive && !autoFocused) {
+                camera = fitCameraForRoute(route, routeShift, viewport, routePaddingPx)
+                autoFocused = true
+            } else {
+                camera = camera.clamped(viewport)
+            }
+        }
+    }
 
     val pulse by rememberInfiniteTransition(label = "messenger-pulse").animateFloat(
         initialValue = 0.55f,
@@ -213,20 +404,22 @@ fun WorldMap(
         label = "messenger-pulse-alpha",
     )
 
-    Box(modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = pan.x
-                    translationY = pan.y
-                },
-        ) {
+    Box(
+        modifier = modifier.onSizeChanged {
+            viewport = Size(it.width.toFloat(), it.height.toFloat())
+        },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
+            val viewportSize = Size(width, height)
+            val activeCamera = camera
             val stroke = 1.dp.toPx()
+            // Sampled on every frame by the LaunchedEffect above.
+            val progress = smoothProgress.floatValue
+
+            fun screen(point: Offset): Offset =
+                activeCamera.worldToScreen(point, viewportSize)
 
             // Ocean
             drawRect(
@@ -240,124 +433,210 @@ fun WorldMap(
             var longitude = -150.0
             while (longitude < 180.0) {
                 val x = ((longitude + 180.0) / 360.0 * width).toFloat()
-                drawLine(gridColor, Offset(x, 0f), Offset(x, height), stroke)
+                drawLine(
+                    gridColor,
+                    screen(Offset(x, 0f)),
+                    screen(Offset(x, height)),
+                    stroke,
+                )
                 longitude += 30.0
             }
             var latitude = -60.0
             while (latitude < 90.0) {
                 val y = ((90.0 - latitude) / 180.0 * height).toFloat()
-                drawLine(gridColor, Offset(0f, y), Offset(width, y), stroke)
+                drawLine(
+                    gridColor,
+                    screen(Offset(0f, y)),
+                    screen(Offset(width, y)),
+                    stroke,
+                )
                 latitude += 30.0
             }
 
-            // Land
-            LANDMASSES.forEach { landmass ->
-                val path = Path()
-                landmass.points.forEachIndexed { index, point ->
-                    val projected = project(point.longitude, point.latitude, width, height)
-                    if (index == 0) {
-                        path.moveTo(projected.x, projected.y)
-                    } else {
-                        path.lineTo(projected.x, projected.y)
+            // Land: real Natural Earth country outlines when available, with
+            // the old hand-drawn continents as a tiny fallback while loading.
+            // Cached paths live in zoom-independent atlas coordinates and are
+            // transformed by the camera at draw time, so the 60 fps messenger
+            // animation never re-tessellates thousands of coastline points.
+            if (atlasPaths.isNotEmpty()) {
+                val countryStroke = Stroke(
+                    width = 0.9.dp.toPx() / activeCamera.zoom,
+                    join = StrokeJoin.Round,
+                )
+                val borderColor = MvColors.LandLine.copy(alpha = 0.9f)
+                withTransform({
+                    translate(
+                        left = width / 2f + activeCamera.pan.x,
+                        top = height / 2f + activeCamera.pan.y,
+                    )
+                    scale(
+                        scaleX = activeCamera.zoom,
+                        scaleY = activeCamera.zoom,
+                        pivot = Offset.Zero,
+                    )
+                    translate(left = -width / 2f, top = -height / 2f)
+                }) {
+                    atlasPaths.forEach { country ->
+                        drawPath(country.path, country.tone)
+                        drawPath(country.path, borderColor, style = countryStroke)
+                        // Unwrapped rings can cross the antimeridian; draw
+                        // their other copy so Russia, Fiji and Antarctica stay
+                        // whole. The shift is one world width inside the
+                        // camera transform, matching `width * zoom` on screen.
+                        if (country.maxLongitude > 180.0) {
+                            translate(left = -width) {
+                                drawPath(country.path, country.tone)
+                                drawPath(country.path, borderColor, style = countryStroke)
+                            }
+                        }
+                        if (country.minLongitude < -180.0) {
+                            translate(left = width) {
+                                drawPath(country.path, country.tone)
+                                drawPath(country.path, borderColor, style = countryStroke)
+                            }
+                        }
                     }
                 }
-                path.close()
-                drawPath(path, MvColors.Land)
-                drawPath(
-                    path = path,
-                    color = MvColors.LandLine,
-                    style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round),
+            } else {
+                LANDMASSES.forEach { landmass ->
+                    val path = Path()
+                    landmass.points.forEachIndexed { index, point ->
+                        val projected = screen(project(point.longitude, point.latitude, width, height))
+                        if (index == 0) {
+                            path.moveTo(projected.x, projected.y)
+                        } else {
+                            path.lineTo(projected.x, projected.y)
+                        }
+                    }
+                    path.close()
+                    drawPath(path, MvColors.Land)
+                    drawPath(
+                        path = path,
+                        color = MvColors.LandLine,
+                        style = Stroke(width = 1.dp.toPx(), join = StrokeJoin.Round),
+                    )
+                }
+            }
+
+            // Country names appear only once the camera is close enough to
+            // make them useful, and are skipped when they would overlap.
+            if (showLabels && atlas.isNotEmpty()) {
+                val rankLimit = when {
+                    camera.zoom >= 3.2f -> 10
+                    camera.zoom >= 2.4f -> 6
+                    camera.zoom >= 1.7f -> 4
+                    camera.zoom >= 1.25f -> 2
+                    else -> 0
+                }
+                if (rankLimit > 0) {
+                    val occupied = mutableListOf<Rect>()
+                    atlas.asSequence()
+                        .filter { it.labelRank <= rankLimit }
+                        .sortedBy { it.labelRank }
+                        .forEach { country ->
+                            val point = screen(
+                                project(
+                                    country.labelLongitude,
+                                    country.labelLatitude,
+                                    width,
+                                    height,
+                                ),
+                            )
+                            if (point.x < 0f || point.x > width ||
+                                point.y < 0f || point.y > height
+                            ) {
+                                return@forEach
+                            }
+                            val layout = textMeasurer.measure(
+                                text = country.name.uppercase(),
+                                style = countryLabelStyle,
+                            )
+                            val labelWidth = layout.size.width.toFloat()
+                            val labelHeight = layout.size.height.toFloat()
+                            val inset = 4.dp.toPx()
+                            val maxX = (width - labelWidth - inset).coerceAtLeast(inset)
+                            val maxY = (height - labelHeight - inset).coerceAtLeast(inset)
+                            val x = (point.x - labelWidth / 2f).coerceIn(inset, maxX)
+                            val y = (point.y - labelHeight / 2f).coerceIn(inset, maxY)
+                            val box = Rect(x, y, x + labelWidth, y + labelHeight)
+                            if (occupied.any { it.overlaps(box) }) return@forEach
+                            occupied += box
+                            drawText(layout, topLeft = Offset(x, y))
+                        }
+                }
+            }
+
+            // Planned route: a real great-circle polyline through intermediate
+            // places, split at the current progress.
+            fun routeScreenAt(routeProgress: Float): Offset {
+                val point = route.positionAt(routeProgress)
+                return screen(
+                    project(
+                        point.longitude + routeShift,
+                        point.latitude,
+                        width,
+                        height,
+                    ),
                 )
             }
 
-            val start = project(
-                letter.origin.longitude,
-                letter.origin.latitude,
-                width,
-                height,
-            )
-            val destination = project(
-                letter.destination.longitude,
-                letter.destination.latitude,
-                width,
-                height,
-            )
-
-            var routeEnd = destination
-            if (abs(routeEnd.x - start.x) > width / 2f) {
-                routeEnd = Offset(
-                    x = if (routeEnd.x > start.x) routeEnd.x - width else routeEnd.x + width,
-                    y = routeEnd.y,
-                )
+            val routeScreen = route.points.map {
+                screen(project(it.longitude + routeShift, it.latitude, width, height))
+            }
+            val (travelledPoints, remainingPoints) = route.splitAt(progress)
+            val travelledScreen = travelledPoints.map {
+                screen(project(it.longitude + routeShift, it.latitude, width, height))
+            }
+            val remainingScreen = remainingPoints.map {
+                screen(project(it.longitude + routeShift, it.latitude, width, height))
             }
 
-            val mid = Offset(
-                x = (start.x + routeEnd.x) / 2f,
-                y = (start.y + routeEnd.y) / 2f,
-            )
-            val dx = routeEnd.x - start.x
-            val dy = routeEnd.y - start.y
-            val length = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-            val normal = Offset(-dy / length, dx / length)
-            val curve = length * 0.16f
-            val control = Offset(
-                x = mid.x + normal.x * curve,
-                y = mid.y + normal.y * curve,
-            )
-
-            fun drawCurve(
-                curveStart: Offset,
-                curveControl: Offset,
-                curveEnd: Offset,
-            ) {
-                val remaining = Path()
-                val travelled = Path()
-                val steps = 64
-                for (index in 0..steps) {
-                    val t = index / steps.toFloat()
-                    val point = quadraticPoint(curveStart, curveControl, curveEnd, t)
-                    if (index == 0) {
-                        remaining.moveTo(point.x, point.y)
-                        travelled.moveTo(point.x, point.y)
-                    } else {
-                        remaining.lineTo(point.x, point.y)
-                        if (t <= progress) travelled.lineTo(point.x, point.y)
-                    }
+            fun polylinePath(points: List<Offset>): Path = Path().apply {
+                if (points.isEmpty()) return@apply
+                moveTo(points.first().x, points.first().y)
+                for (index in 1 until points.size) {
+                    lineTo(points[index].x, points[index].y)
                 }
+            }
 
-                drawPath(
-                    path = remaining,
-                    color = MvColors.Gold.copy(alpha = 0.55f),
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(
-                            floatArrayOf(6.dp.toPx(), 5.dp.toPx()),
+            val remainingPath = polylinePath(remainingScreen)
+            val travelledPath = polylinePath(travelledScreen)
+            val seamShift = width * camera.zoom
+            val minRouteX = routeScreen.minOf { it.x }
+            val maxRouteX = routeScreen.maxOf { it.x }
+
+            fun drawRouteCopies(shiftX: Float) {
+                translate(left = shiftX) {
+                    drawPath(
+                        path = remainingPath,
+                        color = MvColors.Gold.copy(alpha = 0.55f),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(
+                                floatArrayOf(6.dp.toPx(), 5.dp.toPx()),
+                            ),
                         ),
-                    ),
-                )
-                drawPath(
-                    path = travelled,
-                    color = MvColors.Terracotta,
-                    style = Stroke(
-                        width = 3.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    ),
-                )
+                    )
+                    drawPath(
+                        path = travelledPath,
+                        color = MvColors.Terracotta,
+                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
             }
 
-            drawCurve(start, control, routeEnd)
-            if (routeEnd.x < 0f || routeEnd.x > width) {
-                val shift = if (routeEnd.x < 0f) width else -width
-                drawCurve(
-                    curveStart = start + Offset(shift, 0f),
-                    curveControl = control + Offset(shift, 0f),
-                    curveEnd = routeEnd + Offset(shift, 0f),
-                )
-            }
+            drawRouteCopies(0f)
+            if (maxRouteX > width) drawRouteCopies(-seamShift)
+            if (minRouteX < 0f) drawRouteCopies(seamShift)
 
-            // City markers
+            // City markers stay a constant size so they remain easy to see.
             fun drawCityMarker(point: Offset, color: Color) {
+                if (point.x < -24f || point.x > width + 24f ||
+                    point.y < -24f || point.y > height + 24f
+                ) {
+                    return
+                }
                 drawCircle(MvColors.Paper, radius = 5.dp.toPx(), center = point)
                 drawCircle(
                     color = color,
@@ -368,58 +647,143 @@ fun WorldMap(
                 drawCircle(color, radius = 1.6.dp.toPx(), center = point)
             }
 
-            drawCityMarker(start, MvColors.Terracotta)
-            drawCityMarker(destination, MvColors.Gold)
+            fun forEachScreenCopy(point: Offset, block: (Offset) -> Unit) {
+                block(point)
+                if (point.x > width) block(point - Offset(seamShift, 0f))
+                if (point.x < 0f) block(point + Offset(seamShift, 0f))
+            }
+
+            // Intermediate stops are small, quiet dots with names at close zoom.
+            if (showLabels && camera.zoom >= 2.2f) {
+                val occupied = mutableListOf<Rect>()
+                route.waypoints.forEach { waypoint ->
+                    val point = screen(
+                        project(
+                            waypoint.place.longitude + routeShift,
+                            waypoint.place.latitude,
+                            width,
+                            height,
+                        ),
+                    )
+                    forEachScreenCopy(point) { copy ->
+                        if (copy.x < 0f || copy.x > width ||
+                            copy.y < 0f || copy.y > height
+                        ) {
+                            return@forEachScreenCopy
+                        }
+                        drawCircle(
+                            color = MvColors.Paper,
+                            radius = 3.dp.toPx(),
+                            center = copy,
+                        )
+                        drawCircle(
+                            color = MvColors.SeaDeep.copy(alpha = 0.78f),
+                            radius = 1.8.dp.toPx(),
+                            center = copy,
+                        )
+                        val layout = textMeasurer.measure(
+                            text = waypoint.place.name,
+                            style = waypointLabelStyle,
+                        )
+                        val labelWidth = layout.size.width.toFloat()
+                        val labelHeight = layout.size.height.toFloat()
+                        var x = copy.x + 5.dp.toPx()
+                        if (x + labelWidth > width - 4.dp.toPx()) {
+                            x = copy.x - labelWidth - 5.dp.toPx()
+                        }
+                        val inset = 4.dp.toPx()
+                        val maxX = (width - labelWidth - inset).coerceAtLeast(inset)
+                        val maxY = (height - labelHeight - inset).coerceAtLeast(inset)
+                        x = x.coerceIn(inset, maxX)
+                        val y = (copy.y - labelHeight / 2f).coerceIn(inset, maxY)
+                        val box = Rect(x, y, x + labelWidth, y + labelHeight)
+                        if (occupied.any { it.overlaps(box) }) return@forEachScreenCopy
+                        occupied += box
+                        drawText(layout, topLeft = Offset(x, y))
+                    }
+                }
+            }
+
+            val start = routeScreen.first()
+            val destination = routeScreen.last()
+            forEachScreenCopy(start) { drawCityMarker(it, MvColors.Terracotta) }
+            forEachScreenCopy(destination) { drawCityMarker(it, MvColors.Gold) }
 
             if (showLabels) {
                 listOf(
                     letter.origin.name to start,
                     letter.destination.name to destination,
-                ).forEach { (name, point) ->
+                ).forEach { (name, basePoint) ->
                     val layout = textMeasurer.measure(text = name, style = labelStyle)
                     val labelWidth = layout.size.width.toFloat()
-                    val x = (point.x - labelWidth / 2f)
-                        .coerceIn(4.dp.toPx(), width - labelWidth - 4.dp.toPx())
-                    val y = (point.y - 18.dp.toPx())
-                        .coerceIn(4.dp.toPx(), height - layout.size.height - 4.dp.toPx())
-                    drawText(layout, topLeft = Offset(x, y))
+                    val labelHeight = layout.size.height.toFloat()
+                    forEachScreenCopy(basePoint) { point ->
+                        if (point.x < 0f || point.x > width ||
+                            point.y < 0f || point.y > height
+                        ) {
+                            return@forEachScreenCopy
+                        }
+                        val maxX = (width - labelWidth - 4.dp.toPx())
+                            .coerceAtLeast(4.dp.toPx())
+                        val maxY = (height - labelHeight - 4.dp.toPx())
+                            .coerceAtLeast(4.dp.toPx())
+                        val x = (point.x - labelWidth / 2f)
+                            .coerceIn(4.dp.toPx(), maxX)
+                        val y = (point.y - 18.dp.toPx())
+                            .coerceIn(4.dp.toPx(), maxY)
+                        drawText(layout, topLeft = Offset(x, y))
+                    }
                 }
             }
 
             // Messenger
-            var messenger = quadraticPoint(start, control, routeEnd, progress)
-            if (messenger.x < 0f) messenger = messenger + Offset(width, 0f)
-            if (messenger.x > width) messenger = messenger - Offset(width, 0f)
+            val messenger = routeScreenAt(progress)
+            val before = routeScreenAt((progress - 0.004f).coerceAtLeast(0f))
+            val after = routeScreenAt((progress + 0.004f).coerceAtMost(1f))
+            fun nearestCopy(point: Offset, anchor: Offset): Offset {
+                var adjusted = point
+                if (adjusted.x - anchor.x > seamShift / 2f) adjusted -= Offset(seamShift, 0f)
+                if (adjusted.x - anchor.x < -seamShift / 2f) adjusted += Offset(seamShift, 0f)
+                return adjusted
+            }
 
-            val tangentT = if (progress < 0.99f) progress + 0.01f else progress - 0.01f
-            val tangent = quadraticPoint(start, control, routeEnd, tangentT) - messenger
+            val tangent = nearestCopy(after, messenger) - nearestCopy(before, messenger)
             val angle = atan2(tangent.y, tangent.x) * 180f / PI.toFloat()
 
-            drawCircle(
-                color = MvColors.Terracotta.copy(alpha = 0.16f * pulse),
-                radius = 16.dp.toPx() * pulse,
-                center = messenger,
-            )
-            drawCircle(
-                color = MvColors.Paper,
-                radius = 8.dp.toPx(),
-                center = messenger,
-            )
-            drawCircle(
-                color = MvColors.Terracotta,
-                radius = 6.dp.toPx(),
-                center = messenger,
-            )
-
-            rotate(degrees = angle, pivot = messenger) {
-                val plane = Path().apply {
-                    moveTo(messenger.x + 6.dp.toPx(), messenger.y)
-                    lineTo(messenger.x - 4.dp.toPx(), messenger.y - 3.dp.toPx())
-                    lineTo(messenger.x - 4.dp.toPx(), messenger.y + 3.dp.toPx())
-                    close()
+            fun drawMessenger(point: Offset) {
+                drawCircle(
+                    color = MvColors.Terracotta.copy(alpha = 0.16f * pulse),
+                    radius = 16.dp.toPx() * pulse,
+                    center = point,
+                )
+                drawCircle(
+                    color = MvColors.Paper,
+                    radius = 8.dp.toPx(),
+                    center = point,
+                )
+                drawCircle(
+                    color = MvColors.Terracotta,
+                    radius = 6.dp.toPx(),
+                    center = point,
+                )
+                rotate(degrees = angle, pivot = point) {
+                    val plane = Path().apply {
+                        moveTo(point.x + 6.dp.toPx(), point.y)
+                        lineTo(point.x - 4.dp.toPx(), point.y - 3.dp.toPx())
+                        lineTo(point.x - 4.dp.toPx(), point.y + 3.dp.toPx())
+                        close()
+                    }
+                    drawPath(plane, MvColors.Cream)
                 }
-                drawPath(plane, MvColors.Cream)
             }
+
+            if (messenger.x in -24f..(width + 24f) &&
+                messenger.y in -24f..(height + 24f)
+            ) {
+                drawMessenger(messenger)
+            }
+            if (messenger.x > width) drawMessenger(messenger - Offset(seamShift, 0f))
+            if (messenger.x < 0f) drawMessenger(messenger + Offset(seamShift, 0f))
 
             if (showCompass) {
                 drawCompassRose(
@@ -433,33 +797,102 @@ fun WorldMap(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, panChange, zoomChange, _ ->
-                            zoom = (zoom * zoomChange).coerceIn(1f, 4f)
-                            pan = if (zoom <= 1.001f) Offset.Zero else pan + panChange
+                    .pointerInput(viewport) {
+                        detectTransformGestures { centroid, panChange, zoomChange, _ ->
+                            camera = camera
+                                .zoomedBy(zoomChange, centroid, viewport)
+                                .pannedBy(panChange, viewport)
+                        }
+                    }
+                    .pointerInput(viewport) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (event.type != PointerEventType.Scroll) continue
+                                val change = event.changes.firstOrNull() ?: continue
+                                val scroll = change.scrollDelta.y
+                                if (scroll == 0f) continue
+                                val factor = if (scroll < 0f) 1.12f else 1f / 1.12f
+                                camera = camera.zoomedBy(factor, change.position, viewport)
+                                change.consume()
+                            }
                         }
                     },
             )
-            if (zoom > 1.01f || pan != Offset.Zero) {
-                Surface(
-                    onClick = {
-                        zoom = 1f
-                        pan = Offset.Zero
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp),
-                    shape = RoundedCornerShape(50),
-                    color = MvColors.Paper.copy(alpha = 0.92f),
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val viewportCentre = Offset(viewport.width / 2f, viewport.height / 2f)
+                MapControlButton(
+                    label = "+",
+                    description = "Zoom in",
+                    enabled = camera.zoom < MapCamera.MAX_ZOOM - 0.01f,
+                    testTag = "map-zoom-in",
                 ) {
-                    Text(
-                        text = "Reset",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MvColors.Ink,
-                    )
+                    camera = camera.zoomedBy(1.35f, viewportCentre, viewport)
+                }
+                MapControlButton(
+                    label = "−",
+                    description = "Zoom out",
+                    enabled = camera.zoom > MapCamera.MIN_ZOOM + 0.01f,
+                    testTag = "map-zoom-out",
+                ) {
+                    camera = camera.zoomedBy(1f / 1.35f, viewportCentre, viewport)
+                }
+                MapControlButton(
+                    label = "Reset",
+                    description = "Reset the map to the full view",
+                    enabled = camera.zoom > MapCamera.MIN_ZOOM + 0.01f ||
+                        abs(camera.pan.x) > 0.5f || abs(camera.pan.y) > 0.5f,
+                    testTag = "map-reset",
+                ) {
+                    camera = MapCamera()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MapControlButton(
+    label: String,
+    description: String,
+    enabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val isReset = label == "Reset"
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .height(40.dp)
+            .widthIn(min = 40.dp)
+            .testTag(testTag)
+            .semantics { contentDescription = description },
+        shape = RoundedCornerShape(50),
+        color = MvColors.Paper.copy(alpha = if (enabled) 0.94f else 0.58f),
+        border = BorderStroke(1.dp, MvColors.Sand),
+        shadowElevation = 2.dp,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = if (isReset) 12.dp else 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = if (isReset) {
+                    MaterialTheme.typography.labelSmall
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
+                color = if (enabled) MvColors.Ink else MvColors.InkSoft.copy(alpha = 0.6f),
+            )
         }
     }
 }

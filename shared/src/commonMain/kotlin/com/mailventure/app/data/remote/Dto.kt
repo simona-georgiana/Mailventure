@@ -56,3 +56,34 @@ data class LetterContentDto(
     @SerialName("letter_id") val letterId: String,
     val message: String,
 )
+
+@Serializable
+data class JourneyEventDto(
+    @SerialName("letter_id") val letterId: String,
+    @SerialName("event_key") val eventKey: String,
+    val sequence: Int,
+    @SerialName("event_type") val eventType: String,
+    val title: String,
+    val narrative: String,
+    @SerialName("place_name") val placeName: String,
+    val country: String,
+    val latitude: Double,
+    val longitude: Double,
+    val progress: Double,
+    @SerialName("event_at") val eventAt: String,
+)
+
+/** The compact payload sent to sync_journey_events(). */
+@Serializable
+data class JourneyEventPayload(
+    @SerialName("event_key") val eventKey: String,
+    val sequence: Int,
+    @SerialName("event_type") val eventType: String,
+    val title: String,
+    val narrative: String,
+    @SerialName("place_name") val placeName: String,
+    val country: String,
+    val latitude: Double,
+    val longitude: Double,
+    val progress: Double,
+)

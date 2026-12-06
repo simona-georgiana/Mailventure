@@ -14,7 +14,7 @@ class MainActivity : ComponentActivity() {
         AndroidAppContext.init(this)
 
         setContent {
-            App()
+            App(if (BuildConfig.DEMO) AppConfig.demo() else AppConfig.production())
         }
     }
 }

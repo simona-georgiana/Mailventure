@@ -1,5 +1,6 @@
 package com.mailventure.app.data
 
+import com.mailventure.app.domain.JourneyEventGenerator
 import com.mailventure.app.domain.JourneyMath
 import com.mailventure.app.model.Letter
 import com.mailventure.app.model.LetterBox
@@ -39,7 +40,15 @@ class InMemoryLetterRepository(
     initialLetters: List<Letter> = emptyList(),
 ) : LetterRepository {
 
-    private val state = MutableStateFlow(initialLetters)
+    private val state = MutableStateFlow(
+        initialLetters.map { letter ->
+            if (letter.events.isNotEmpty()) {
+                letter
+            } else {
+                letter.copy(events = JourneyEventGenerator.generateFor(letter))
+            }
+        },
+    )
     private val refreshing = MutableStateFlow(false)
 
     override val letters: StateFlow<List<Letter>> = state.asStateFlow()
@@ -74,8 +83,10 @@ class InMemoryLetterRepository(
             box = LetterBox.OUTBOX,
             contentAvailable = true,
         )
-        state.value = state.value + letter
-        return Result.success(letter)
+        state.value = state.value + letter.copy(
+            events = JourneyEventGenerator.generateFor(letter),
+        )
+        return Result.success(state.value.last())
     }
 
     override fun find(id: String): Letter? =

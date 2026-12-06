@@ -3,7 +3,10 @@ package com.mailventure.app.data.remote
 import com.mailventure.app.data.Cities
 import com.mailventure.app.data.LetterRepository
 import com.mailventure.app.data.auth.AuthRepository
+import com.mailventure.app.domain.JourneyEventGenerator
 import com.mailventure.app.model.AdventureLevel
+import com.mailventure.app.model.JourneyEvent
+import com.mailventure.app.model.JourneyEventType
 import com.mailventure.app.model.Letter
 import com.mailventure.app.model.LetterBox
 import com.mailventure.app.model.LetterDraft
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 /**
@@ -36,6 +40,12 @@ class RemoteLetterRepository(
     private val _error = MutableStateFlow<String?>(null)
     override val error: StateFlow<String?> = _error.asStateFlow()
 
+    /**
+     * When a sync fails we pause retries for a short while, so a missing
+     * migration or offline device does not cause a request storm.
+     */
+    private var eventsSyncRetryAt: Long = 0L
+
     override suspend fun refresh() {
         val token = auth.validAccessToken() ?: return
         val userId = auth.session.value?.userId ?: return
@@ -52,7 +62,71 @@ class RemoteLetterRepository(
             } else {
                 fetchContents(readableIds, token)
             }
-            _letters.value = rows.map { it.toLetter(userId, contents[it.id]) }
+
+            val letterIds = rows.map { it.id }
+            var eventsByLetter = try {
+                fetchEvents(letterIds, token)
+                    .groupBy { it.letterId }
+                    .mapValues { (_, events) -> events.map { it.toEvent() } }
+            } catch (e: Exception) {
+                // The events table may not be deployed yet, or the network may
+                // be flaky. Letters must still load; the diary falls back to the
+                // deterministic local copy until the server copy is available.
+                emptyMap()
+            }
+
+            // Write the deterministic diary once per letter. Both participants
+            // may generate the same list; the server keeps the first copy and
+            // ignores duplicates, so sender and recipient always agree.
+            val generated = rows.mapNotNull { row ->
+                val letter = row.toLetter(
+                    currentUserId = userId,
+                    message = contents[row.id],
+                    events = eventsByLetter[row.id].orEmpty(),
+                )
+                if (letter.events.isNotEmpty()) return@mapNotNull null
+                val events = JourneyEventGenerator.generateFor(letter)
+                if (events.isEmpty()) return@mapNotNull null
+                letter.id to events
+            }
+            val generatedByLetter = generated.toMap()
+            val rowsById = rows.associateBy { it.id }
+            val nowForSync = currentTimeMillis()
+            val syncedIds = if (nowForSync >= eventsSyncRetryAt) {
+                generated.mapNotNull { (id, events) ->
+                    // Only the sender writes. The recipient reads the same rows
+                    // and keeps a deterministic local fallback until they exist.
+                    if (rowsById[id]?.senderId != userId) return@mapNotNull null
+                    if (syncEvents(id, events, token)) {
+                        eventsSyncRetryAt = 0L
+                        id
+                    } else {
+                        eventsSyncRetryAt = nowForSync + EVENTS_SYNC_COOLDOWN_MILLIS
+                        null
+                    }
+                }
+            } else {
+                emptyList()
+            }
+            if (syncedIds.isNotEmpty()) {
+                val refreshed = try {
+                    fetchEvents(syncedIds, token)
+                        .groupBy { it.letterId }
+                        .mapValues { (_, events) -> events.map { it.toEvent() } }
+                } catch (e: Exception) {
+                    emptyMap()
+                }
+                eventsByLetter = eventsByLetter + refreshed
+            }
+
+            _letters.value = rows.map { row ->
+                row.toLetter(
+                    currentUserId = userId,
+                    message = contents[row.id],
+                    events = eventsByLetter[row.id]
+                        ?: generatedByLetter[row.id].orEmpty(),
+                )
+            }
             _error.value = null
         } catch (e: Exception) {
             _error.value = e.message ?: "Could not refresh your letters."
@@ -113,6 +187,75 @@ class RemoteLetterRepository(
             .associate { it.letterId to it.message }
     }
 
+    private suspend fun fetchEvents(
+        ids: List<String>,
+        token: String,
+    ): List<JourneyEventDto> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.chunked(80).flatMap { chunk ->
+            val filter = chunk.joinToString(",")
+            val text = api.get(
+                "/rest/v1/journey_events?select=" +
+                    "letter_id,event_key,sequence,event_type,title,narrative," +
+                    "place_name,country,latitude,longitude,progress,event_at" +
+                    "&letter_id=in.($filter)&order=letter_id.asc,sequence.asc",
+                token,
+            )
+            MailventureJson.decodeFromString<List<JourneyEventDto>>(text)
+        }
+    }
+
+    /**
+     * Persists the generated diary through the server function, which checks
+     * membership and owns the event clock. Retries are safe because the server
+     * ignores keys it has already stored.
+     */
+    private suspend fun syncEvents(
+        letterId: String,
+        events: List<JourneyEvent>,
+        token: String,
+    ): Boolean {
+        return try {
+            val payload = events.map { event ->
+                JourneyEventPayload(
+                    eventKey = event.key,
+                    sequence = event.sequence,
+                    eventType = event.type.name,
+                    title = event.title,
+                    narrative = event.narrative,
+                    placeName = event.placeName,
+                    country = event.country,
+                    latitude = event.latitude,
+                    longitude = event.longitude,
+                    progress = event.progress.toDouble(),
+                )
+            }
+            val body = buildJsonObject {
+                put("p_letter_id", letterId)
+                put("p_events", MailventureJson.encodeToJsonElement(payload))
+            }.toString()
+            api.rpc("sync_journey_events", token, body)
+            true
+        } catch (e: Exception) {
+            // Events are an enhancement; a failed sync must never hide letters.
+            false
+        }
+    }
+
+    private fun JourneyEventDto.toEvent() = JourneyEvent(
+        key = eventKey,
+        sequence = sequence,
+        type = JourneyEventType.fromWireName(eventType),
+        title = title,
+        narrative = narrative,
+        placeName = placeName,
+        country = country,
+        latitude = latitude,
+        longitude = longitude,
+        progress = progress.toFloat().coerceIn(0f, 1f),
+        eventAtEpochMillis = parseInstant(eventAt),
+    )
+
     private fun lettersPath(userId: String): String =
         "/rest/v1/letters?select=" +
             "id,sender_id,recipient_id,origin_city_id,destination_city_id," +
@@ -126,6 +269,7 @@ class RemoteLetterRepository(
     private fun LetterDto.toLetter(
         currentUserId: String,
         message: String?,
+        events: List<JourneyEvent> = emptyList(),
     ): Letter {
         val outbox = senderId == currentUserId
         return Letter(
@@ -147,6 +291,7 @@ class RemoteLetterRepository(
             box = if (outbox) LetterBox.OUTBOX else LetterBox.INBOX,
             isRead = isRead,
             contentAvailable = message != null,
+            events = events,
         )
     }
 
@@ -155,4 +300,8 @@ class RemoteLetterRepository(
 
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T =
         runCatching { enumValueOf<T>(name) }.getOrDefault(default)
+
+    private companion object {
+        const val EVENTS_SYNC_COOLDOWN_MILLIS = 2L * 60L * 1000L
+    }
 }

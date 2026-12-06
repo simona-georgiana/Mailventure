@@ -63,10 +63,25 @@ are blank, the app falls back to a clearly labelled offline demo mode. See
 - **Real-time journey** — progress, remaining time and messenger position are
   derived from wall-clock timestamps, so a journey keeps moving while the app is
   closed.
+- **Geographically believable routes** — every journey is a great-circle polyline
+  through real intermediate places chosen for the transport: towns and cities
+  for trains, cars, bicycles and walking, coastal stops for boats, and a direct
+  path for planes. The messenger follows the polyline, not a straight screen
+  line.
+- **Journey diary and updates** — deterministic, server-stored moments for
+  departures, city stops, cafés, meetings, weather, borders, delays, approach
+  and arrival. Sender and recipient read the same diary, written in the
+  messenger's voice, and a bell on Home collects the latest updates.
 - **Inbox and outbox** — received and sent letters are separated, each showing
   travelling and delivered states.
-- **Hand-drawn world map** — 38 cities, stylised coastlines, a moving route and
-  gesture zoom on the journey screen.
+- **Natural Earth atlas map** — 177 real country shapes (Natural Earth 1:110m,
+  public domain) with borders, coastlines, country labels at zoom, 1,212 route
+  places, route-focused opening, visible `+` / `−` / Reset controls, constrained
+  panning, wheel and drag zoom on Desktop, pinch-to-zoom on Android.
+- **Isolated fast demo** — an optional demo build against a second free Supabase
+  project shortens server-calculated journeys to 90-150 seconds for the contest
+  presentation. Production users, letters, RLS and journey durations are
+  untouched. See [docs/DEMO_SETUP.md](docs/DEMO_SETUP.md).
 - **Profile** — travel statistics, preferences, account details and sign-out.
 - **Shared UI** — the same Compose Multiplatform screens run on Android, iOS and
   Desktop.
@@ -106,9 +121,11 @@ Mailventure/
 │       ├── androidHostTest/
 │       └── iosTest/
 ├── supabase/
-│   └── migrations/      Postgres schema, RLS policies and RPCs
+│   ├── migrations/      Production Postgres schema, RLS policies and RPCs
+│   └── demo/            Demo-project-only fast journey SQL (never production)
 ├── docs/
-│   └── SUPABASE_SETUP.md
+│   ├── SUPABASE_SETUP.md
+│   └── DEMO_SETUP.md    Separate free demo project and launch instructions
 ├── gradle/libs.versions.toml
 ├── LICENSE              MIT
 └── README.md
@@ -151,6 +168,27 @@ To build a native package for the current operating system:
 ./gradlew :desktopApp:packageDistributionForCurrentOS
 ```
 
+### Fast demo (optional, for the contest presentation)
+
+The demo is a separate installable app and a separate Desktop entry point. It
+uses a second **free** Supabase project, real accounts, real persistence and the
+same recipient locking, but journeys arrive in 90-150 seconds. Setup is a
+five-minute, no-billing dashboard step; full instructions are in
+[docs/DEMO_SETUP.md](docs/DEMO_SETUP.md).
+
+```bash
+# Android: separate package id and app name, installs next to production
+./gradlew :androidApp:installDemoDebug
+
+# Desktop: separate window titled “Mailventure Demo”
+./gradlew :desktopApp:runDemo
+```
+
+The demo sign-in screen offers one-tap buttons for the two real demo accounts
+(Ada, the sender, and Sam, the recipient) and keeps the normal email/password
+form available. Normal builds never show these shortcuts and never select the
+demo backend.
+
 ### iOS
 
 Open `iosApp/iosApp.xcodeproj` in Xcode, choose a simulator, and run the
@@ -179,12 +217,22 @@ up a fresh project or fork, follow
 2. Turn off **Authentication → Providers → Email → Confirm email**.
 3. Run [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
    in the SQL editor.
-4. Copy the **Project URL** and **publishable or anon key** into
+4. Run [`supabase/migrations/0002_journey_events.sql`](supabase/migrations/0002_journey_events.sql)
+   in the SQL editor. It adds the read-only journey diary table and the
+   membership-checked sync function; it does not touch existing letters.
+5. Copy the **Project URL** and **publishable or anon key** into
    `shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt`.
 
 With both values blank, the app runs in the offline demo mode shown by the
 banner at the top of the screen. With both values filled, accounts and letters
 are real and shared across devices.
+
+The optional fast demo is deliberately ignored by this production path. Its
+separate Free-plan project and public key live in
+`shared/src/commonMain/kotlin/com/mailventure/app/demo/DemoMode.kt`, and only
+the `demo` Android build type or the `:desktopApp:runDemo` task selects them.
+Its shortened `create_letter()` lives outside `supabase/migrations`, so a normal
+database push can never apply it to production.
 
 The live project has been checked with two real accounts: sign-up, password
 sign-in, profile creation, handle search, letter creation, sealed recipient
@@ -208,7 +256,10 @@ content before arrival, and the server's refusal to let a recipient rewrite
 
 The tests cover the journey maths (distance, duration, transport and
 personality effects), journey progress, formatting helpers, profile initials,
-handle validation and the sealed-letter content rule.
+handle validation, the sealed-letter content rule, the map camera (route fitting,
+focal-point zoom, pan bounds and a Madrid-London fit), route planning through
+intermediate places, antimeridian handling, deterministic journey events, and the
+sender/recipient diary equality rule.
 
 ---
 
@@ -224,11 +275,17 @@ The app is being built in small, verifiable milestones:
 3. **Milestone 3 — Sync and inbox/outbox (implemented).** Two devices see the
    same journey through periodic refresh; inbox and outbox are separated.
    Offline queueing is still future work.
-4. **Milestone 4 — Notifications.** Journey events and arrivals, where the
-   platform allows them for free. Android FCM is free; iOS remote push needs the
-   paid Apple developer programme and stays out of scope.
-5. **Milestone 5 — Hardening and release.** Map polish, security review,
-   documentation and a release build.
+4. **Milestone 4 — Journey experience upgrade (implemented).** Natural Earth
+   country geometry, realistic transport routes through real places, a
+   server-stored deterministic diary, in-app journey updates for both
+   participants, and graceful fallback when the events migration has not been
+   applied yet. Remote push notifications remain future work where the platform
+   is free; iOS remote push needs the paid Apple developer programme.
+5. **Milestone 5 — Hardening and release.** Security review, documentation and
+   a release build.
+6. **Map geography (done).** Real country shapes, borders, coastlines and
+   zoom-aware country labels, while keeping the zoom, pan and reset controls.
+   Smaller countries and more place labels can still be added at higher zoom.
 
 The backend uses only permanently free tiers (no payment method, no billing). The iOS target is kept, but remote iOS push and App Store
 distribution require Apple's paid developer programme and are therefore out of

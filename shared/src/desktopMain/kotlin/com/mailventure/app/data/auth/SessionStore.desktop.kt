@@ -3,8 +3,8 @@ package com.mailventure.app.data.auth
 import com.mailventure.app.data.remote.MailventureJson
 import java.util.prefs.Preferences
 
-actual class SessionStore {
-    private val prefs: Preferences = Preferences.userRoot().node(NODE)
+actual class SessionStore actual constructor(namespace: String) {
+    private val prefs: Preferences = Preferences.userRoot().node(NODE + namespace)
 
     actual fun load(): StoredSession? {
         val raw = prefs.get(KEY, null) ?: return null

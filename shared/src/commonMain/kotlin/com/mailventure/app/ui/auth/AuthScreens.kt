@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mailventure.app.data.auth.AuthRepository
 import com.mailventure.app.data.profile.ProfileRepository
+import com.mailventure.app.demo.DemoAccount
 import com.mailventure.app.design.MvColors
 import com.mailventure.app.design.MvTextField
 import com.mailventure.app.design.PaperBackground
@@ -46,11 +47,13 @@ private enum class AuthMode { SIGN_IN, SIGN_UP }
 @Composable
 fun AuthScreen(
     auth: AuthRepository,
+    demoAccounts: List<DemoAccount> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val busy by auth.busy.collectAsState()
     val error by auth.error.collectAsState()
     val scope = rememberCoroutineScope()
+    val isDemo = demoAccounts.isNotEmpty()
 
     var mode by remember { mutableStateOf(AuthMode.SIGN_IN) }
     var email by remember { mutableStateOf("") }
@@ -74,18 +77,76 @@ fun AuthScreen(
                     color = MvColors.Ink,
                 )
                 Text(
-                    text = "Sign in to send a letter to someone far away. " +
-                        "Your words stay sealed until the journey ends.",
+                    text = if (isDemo) {
+                        "This is the fast demo build. Journeys are shortened by a " +
+                            "separate backend, so the sealed letter arrives in minutes."
+                    } else {
+                        "Sign in to send a letter to someone far away. " +
+                            "Your words stay sealed until the journey ends."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MvColors.InkSoft,
                 )
             }
 
+            if (isDemo) {
+                Postcard {
+                    SectionLabel("Demo mode")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Two real travellers, one isolated backend",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MvColors.Ink,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Ada and Sam are real Supabase accounts in the demo " +
+                            "project. Sign in as either side to show the sealed letter " +
+                            "and the arrival unlock on one device.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MvColors.InkSoft,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    demoAccounts.forEachIndexed { index, account ->
+                        PrimaryButton(
+                            label = "Continue as ${account.displayName} · ${account.role}",
+                            onClick = {
+                                scope.launch {
+                                    auth.signIn(account.email, account.password)
+                                }
+                            },
+                            enabled = !busy,
+                        )
+                        if (index != demoAccounts.lastIndex) {
+                            Spacer(Modifier.height(10.dp))
+                        }
+                    }
+                    if (error != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MvColors.Postmark,
+                        )
+                    }
+                }
+            }
+
             Postcard {
-                SectionLabel(if (isSignIn) "Welcome back" else "A new traveller")
+                SectionLabel(
+                    when {
+                        isDemo -> "Or sign in manually"
+                        isSignIn -> "Welcome back"
+                        else -> "A new traveller"
+                    },
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = if (isSignIn) "Sign in" else "Create your account",
+                    text = when {
+                        isDemo -> "Sign in with a demo account"
+                        isSignIn -> "Sign in"
+                        else -> "Create your account"
+                    },
                     style = MaterialTheme.typography.headlineMedium,
                     color = MvColors.Ink,
                 )
@@ -122,7 +183,7 @@ fun AuthScreen(
                     ),
                 )
 
-                if (error != null) {
+                if (error != null && !isDemo) {
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = error.orEmpty(),
@@ -149,30 +210,37 @@ fun AuthScreen(
                     },
                     enabled = !busy && email.isNotBlank() && password.isNotBlank(),
                 )
-                Spacer(Modifier.height(6.dp))
-                TextButton(
-                    onClick = {
-                        mode = if (isSignIn) AuthMode.SIGN_UP else AuthMode.SIGN_IN
-                        auth.clearError()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                ) {
-                    Text(
-                        text = if (isSignIn) {
-                            "New here? Create an account"
-                        } else {
-                            "Already have an account? Sign in"
+                if (!isDemo) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            mode = if (isSignIn) AuthMode.SIGN_UP else AuthMode.SIGN_IN
+                            auth.clearError()
                         },
-                        color = MvColors.Terracotta,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                    ) {
+                        Text(
+                            text = if (isSignIn) {
+                                "New here? Create an account"
+                            } else {
+                                "Already have an account? Sign in"
+                            },
+                            color = MvColors.Terracotta,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
 
             Text(
-                text = "No confirmation email is sent. Your password is handled by the " +
-                    "backend and is never stored in the app.",
+                text = if (isDemo) {
+                    "Demo accounts use real Supabase authentication in a separate " +
+                        "Free-plan project. Production users and letters are never touched."
+                } else {
+                    "No confirmation email is sent. Your password is handled by the " +
+                        "backend and is never stored in the app."
+                },
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MvColors.InkSoft,

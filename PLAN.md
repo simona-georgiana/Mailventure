@@ -56,13 +56,13 @@ journey.
 
 | ID | Task | Current reality | Status |
 |---|---|---|---|
-| P1-M1 | **Smooth messenger movement along the route** | The messenger position is recomputed only when `nowEpochMillis` changes (10 s production, 1 s demo), so it visibly jumps between ticks. | 🔴 Needs implementation |
+| P1-M1 | **Smooth messenger movement along the route** | Done: a frame-clock loop samples wall-clock progress with `withFrameNanos`, so the messenger glides along the polyline between coarse refreshes. Journey timing is still server-authored. | 🟢 Done |
 | P1-M2 | **Route clarity** | Real polyline exists (travelled terracotta, remaining gold dashed), but it is thin and can be lost over busy land. No legend. | 🟡 Needs polish |
 | P1-M3 | **Recognizable countries, coastlines, borders** | 177 Natural Earth 1:110m countries with borders/coastlines. Small countries are coarse or missing at closer zoom. No higher-detail layer. | 🟡 Works; improve detail |
 | P1-M4 | **City and waypoint labels** | Origin/destination labels always shown; intermediate waypoints only at zoom ≥ 2.2; collision avoidance exists. No label for the current position. | 🟡 Needs polish |
 | P1-M5 | **Zoom and navigation** | `+` / `−` / Reset, pinch, wheel, drag, pan clamp, max zoom 6. No double-tap zoom, no “focus route” action, no zoom indicator; camera changes are instant. | 🟡 Needs polish |
 | P1-M6 | **Vintage atlas aesthetic** | Palette, graticule, compass, paper cards are in place. | 🟢 Keep |
-| P1-M7 | **Rendering performance** | Country paths are rebuilt every recomposition. Smooth animation will need caching so 177 countries × 6,237 points do not redraw at 60 fps. | 🔴 Needs implementation |
+| P1-M7 | **Rendering performance** | Done: Natural Earth country paths are projected once per viewport and cached; the camera is a draw-time transform with zoom-compensated strokes. Route splitting stays per frame but only touches the short polyline. | 🟢 Done |
 | P1-M8 | **Home featured map** | Home shows the full world with the route, not a route-focused view. | 🟡 Needs polish |
 
 Acceptance criteria:
@@ -159,7 +159,7 @@ Acceptance criteria:
 
 | ID | Task | Status |
 |---|---|---|
-| P1-V1 | Android build/install and visual walkthrough of every screen | ⏳ Pending |
+| P1-V1 | Android build/install and visual walkthrough of every screen | 🟡 P1-M1 verified (route zoom, zoom-out, full-world Reset); full walkthrough pending |
 | P1-V2 | Desktop re-verification of **only the latest changes** (diary, notifications, rest events, map smoothing). Madrid → London map, route, progress and sealed letter were already verified earlier; do not redo that from scratch. | ⏳ Pending |
 | P1-V3 | `:shared:compileKotlinIosSimulatorArm64` still passes | ✅ Currently passes |
 
@@ -212,7 +212,7 @@ Only after Phase 1 and Phase 2.
 | Inbox/outbox + periodic refresh | ✅ Works |
 | Natural Earth atlas | ✅ Works; detail/polish pending |
 | Realistic routes | ✅ Works; visibility pending |
-| Smooth messenger movement | 🔴 Not implemented |
+| Smooth messenger movement | ✅ Done (frame-clock sampling) |
 | Rest-break events | 🔴 Not implemented |
 | Event coverage guarantees | 🔴 Not implemented |
 | Letter-centric notification copy | 🟡 Needs polish |

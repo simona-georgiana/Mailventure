@@ -18,9 +18,28 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+val demo: SourceSet = sourceSets.create("demo") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+
+configurations["demoImplementation"].extendsFrom(configurations["implementation"])
+configurations["demoRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
+
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
+
+    "demoImplementation"(project(":shared"))
+    "demoImplementation"(compose.desktop.currentOs)
+}
+
+tasks.register<JavaExec>("runDemo") {
+    group = "application"
+    description = "Run the isolated fast demo build against the demo backend."
+    mainClass.set("com.mailventure.app.demo.DemoMainKt")
+    classpath = demo.runtimeClasspath
+    systemProperty("apple.awt.application.name", "Mailventure Demo")
 }
 
 compose.desktop {

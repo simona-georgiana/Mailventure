@@ -1,0 +1,29 @@
+package com.mailventure.app.design
+
+import androidx.compose.ui.graphics.Color
+import com.mailventure.app.model.JourneyEventType
+
+/** A quiet colour for each kind of journey moment. */
+fun journeyEventColor(type: JourneyEventType): Color = when (type) {
+    JourneyEventType.DEPARTURE -> MvColors.Terracotta
+    JourneyEventType.CITY_STOP -> MvColors.InkSoft
+    JourneyEventType.CAFE -> MvColors.Gold
+    JourneyEventType.MEETING -> MvColors.Sage
+    JourneyEventType.WEATHER -> MvColors.SeaDeep
+    JourneyEventType.BORDER -> MvColors.TerracottaDark
+    JourneyEventType.DELAY -> MvColors.Gold
+    JourneyEventType.APPROACH -> MvColors.Terracotta
+    JourneyEventType.ARRIVAL -> MvColors.Sage
+}
+
+fun journeyEventLabel(type: JourneyEventType): String = when (type) {
+    JourneyEventType.DEPARTURE -> "Departure"
+    JourneyEventType.CITY_STOP -> "Stop"
+    JourneyEventType.CAFE -> "Coffee"
+    JourneyEventType.MEETING -> "Meeting"
+    JourneyEventType.WEATHER -> "Weather"
+    JourneyEventType.BORDER -> "Border"
+    JourneyEventType.DELAY -> "Delay"
+    JourneyEventType.APPROACH -> "Approach"
+    JourneyEventType.ARRIVAL -> "Arrival"
+}

@@ -46,6 +46,8 @@ fun HomeScreen(
     onCompose: () -> Unit,
     onOpenLetter: (String) -> Unit,
     onSeeAllLetters: () -> Unit,
+    unreadUpdates: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val travelling = letters
@@ -61,7 +63,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item { HomeHeader() }
+        item { HomeHeader(unreadUpdates = unreadUpdates, onOpenNotifications = onOpenNotifications) }
 
         item {
             if (featured != null) {
@@ -120,7 +122,10 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader() {
+private fun HomeHeader(
+    unreadUpdates: Int,
+    onOpenNotifications: (() -> Unit)?,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -135,19 +140,57 @@ private fun HomeHeader() {
             )
         }
         Spacer(Modifier.width(12.dp))
-        Surface(
-            shape = CircleShape,
-            color = MvColors.Paper,
-            shadowElevation = 2.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MvColors.Sand),
-        ) {
-            Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
-                MvIcon(
-                    kind = MvIconKind.COMPASS,
-                    size = 27.dp,
-                    tint = MvColors.Terracotta,
-                    strokeWidth = 1.5.dp,
-                )
+        if (onOpenNotifications != null) {
+            Box {
+                Surface(
+                    onClick = onOpenNotifications,
+                    shape = CircleShape,
+                    color = MvColors.Paper,
+                    shadowElevation = 2.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MvColors.Sand),
+                ) {
+                    Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                        MvIcon(
+                            kind = MvIconKind.BELL,
+                            size = 25.dp,
+                            tint = MvColors.Terracotta,
+                            strokeWidth = 1.5.dp,
+                        )
+                    }
+                }
+                if (unreadUpdates > 0) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MvColors.Terracotta,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(22.dp),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (unreadUpdates > 9) "9+" else "$unreadUpdates",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MvColors.Cream,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Surface(
+                shape = CircleShape,
+                color = MvColors.Paper,
+                shadowElevation = 2.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MvColors.Sand),
+            ) {
+                Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
+                    MvIcon(
+                        kind = MvIconKind.COMPASS,
+                        size = 27.dp,
+                        tint = MvColors.Terracotta,
+                        strokeWidth = 1.5.dp,
+                    )
+                }
             }
         }
     }

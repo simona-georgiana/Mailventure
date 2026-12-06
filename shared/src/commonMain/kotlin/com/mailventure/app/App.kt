@@ -8,9 +8,9 @@ import com.mailventure.app.ui.MailventureRoot
 
 @Composable
 @Preview
-fun App() {
+fun App(config: AppConfig = AppConfig.production()) {
     MailventureTheme {
-        val container = remember { AppContainer() }
+        val container = remember(config) { AppContainer(config) }
         MailventureRoot(container)
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -37,17 +38,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mailventure.app.data.LetterRepository
+import com.mailventure.app.data.NotificationStore
 import com.mailventure.app.design.EmptyState
 import com.mailventure.app.design.MvColors
 import com.mailventure.app.design.MvIcon
 import com.mailventure.app.design.MvIconKind
 import com.mailventure.app.design.PaperBackground
 import com.mailventure.app.design.ScreenHeader
+import com.mailventure.app.domain.journeyUpdates
 import com.mailventure.app.model.Profile
 import com.mailventure.app.ui.compose.ComposeLetterScreen
 import com.mailventure.app.ui.home.HomeScreen
 import com.mailventure.app.ui.letters.MyLettersScreen
 import com.mailventure.app.ui.map.JourneyScreen
+import com.mailventure.app.ui.notifications.NotificationsScreen
 import com.mailventure.app.ui.profile.ProfileScreen
 import com.mailventure.app.util.PlatformBackHandler
 import com.mailventure.app.util.rememberNow
@@ -58,6 +62,7 @@ sealed interface Screen {
     data object Letters : Screen
     data object Profile : Screen
     data object Compose : Screen
+    data object Notifications : Screen
     data class Journey(val letterId: String) : Screen
 }
 
@@ -113,16 +118,31 @@ fun MailventureApp(
     repository: LetterRepository,
     navigator: AppNavigator,
     profile: Profile?,
-    demoMode: Boolean,
+    bannerText: String?,
     onSignOut: (() -> Unit)?,
     profileSearch: (suspend (String) -> List<Profile>)?,
+    notificationStore: NotificationStore,
+    nowIntervalMillis: Long = 10_000L,
 ) {
     val letters by repository.letters.collectAsState()
     val refreshing by repository.isRefreshing.collectAsState()
-    val nowEpochMillis = rememberNow(intervalMillis = 10_000L)
+    val nowEpochMillis = rememberNow(intervalMillis = nowIntervalMillis)
     val current = navigator.current
     val currentTab = navigator.currentTab()
     val scope = rememberCoroutineScope()
+
+    val updates = remember(letters, nowEpochMillis) {
+        journeyUpdates(letters, nowEpochMillis)
+    }
+    var lastSeenUpdate by remember { mutableStateOf(notificationStore.lastSeenEpochMillis()) }
+    val unreadUpdates = updates.count { it.event.eventAtEpochMillis > lastSeenUpdate }
+
+    LaunchedEffect(current, nowEpochMillis, updates.size) {
+        if (current == Screen.Notifications) {
+            lastSeenUpdate = nowEpochMillis
+            notificationStore.markSeen(nowEpochMillis)
+        }
+    }
 
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
@@ -149,8 +169,8 @@ fun MailventureApp(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (demoMode) {
-                    DemoBanner()
+                if (bannerText != null) {
+                    DemoBanner(bannerText)
                 }
                 Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                     AnimatedContent(
@@ -171,6 +191,12 @@ fun MailventureApp(
                                 },
                                 onOpenLetter = { navigator.open(Screen.Journey(it)) },
                                 onSeeAllLetters = { navigator.switchTab(MainTab.LETTERS) },
+                                unreadUpdates = unreadUpdates,
+                                onOpenNotifications = {
+                                    lastSeenUpdate = nowEpochMillis
+                                    notificationStore.markSeen(nowEpochMillis)
+                                    navigator.open(Screen.Notifications)
+                                },
                             )
 
                             Screen.Letters -> MyLettersScreen(
@@ -187,6 +213,12 @@ fun MailventureApp(
                                 letters = letters,
                                 profile = profile,
                                 onSignOut = onSignOut,
+                            )
+
+                            Screen.Notifications -> NotificationsScreen(
+                                updates = updates,
+                                onBack = { navigator.back() },
+                                onOpenLetter = { navigator.open(Screen.Journey(it)) },
                             )
 
                             Screen.Compose -> ComposeLetterScreen(
@@ -239,7 +271,7 @@ fun MailventureApp(
 }
 
 @Composable
-private fun DemoBanner() {
+private fun DemoBanner(text: String) {
     Surface(
         color = MvColors.Gold.copy(alpha = 0.18f),
         modifier = Modifier.fillMaxWidth(),
@@ -255,7 +287,7 @@ private fun DemoBanner() {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Offline demo - connect a free backend to send real letters.",
+                text = text,
                 style = MaterialTheme.typography.labelSmall,
                 color = MvColors.TerracottaDark,
             )

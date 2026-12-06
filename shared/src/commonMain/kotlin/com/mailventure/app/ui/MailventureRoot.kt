@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.mailventure.app.AppContainer
+import com.mailventure.app.demo.DemoAccounts
+import com.mailventure.app.demo.DemoBackend
 import com.mailventure.app.ui.auth.AuthScreen
 import com.mailventure.app.ui.auth.HandleScreen
 import com.mailventure.app.ui.auth.ProfileLoadErrorScreen
@@ -49,8 +51,18 @@ fun MailventureRoot(container: AppContainer) {
     LaunchedEffect(session?.userId, container.isConfigured) {
         if (!container.isConfigured || session == null) return@LaunchedEffect
         while (true) {
-            delay(20_000L)
+            delay(if (container.isDemo) 5_000L else 20_000L)
             container.letters.refresh()
+        }
+    }
+
+    // The demo accounts are real Supabase users. If the SQL seed was not run,
+    // create their profiles on first sign-in so the one-tap flow still works.
+    LaunchedEffect(session?.userId, profileLoaded, container.isDemo) {
+        if (!container.isDemo || !profileLoaded) return@LaunchedEffect
+        val account = DemoAccounts.byEmail(session?.email) ?: return@LaunchedEffect
+        if (container.profiles.profile.value == null) {
+            container.profiles.create(account.handle, account.displayName)
         }
     }
 
@@ -59,14 +71,23 @@ fun MailventureRoot(container: AppContainer) {
             repository = container.letters,
             navigator = navigator,
             profile = null,
-            demoMode = true,
+            bannerText = "Offline demo - connect a free backend to send real letters.",
+            nowIntervalMillis = 10_000L,
             onSignOut = null,
             profileSearch = null,
+            notificationStore = container.notifications,
         )
 
         !authReady -> SplashScreen()
 
-        session == null -> AuthScreen(auth = container.auth)
+        session == null -> AuthScreen(
+            auth = container.auth,
+            demoAccounts = if (container.isDemo && DemoBackend.isConfigured) {
+                DemoAccounts.all
+            } else {
+                emptyList()
+            },
+        )
 
         !profileLoaded -> SplashScreen()
 
@@ -86,9 +107,15 @@ fun MailventureRoot(container: AppContainer) {
             repository = container.letters,
             navigator = navigator,
             profile = profile,
-            demoMode = false,
+            bannerText = if (container.isDemo) {
+                "Fast demo - letters arrive in about two minutes."
+            } else {
+                null
+            },
+            nowIntervalMillis = if (container.isDemo) 1_000L else 10_000L,
             onSignOut = { scope.launch { container.auth.signOut() } },
             profileSearch = { query -> container.profiles.search(query) },
+            notificationStore = container.notifications,
         )
     }
 }

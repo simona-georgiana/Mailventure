@@ -42,6 +42,7 @@ data class Letter(
     val box: LetterBox = LetterBox.OUTBOX,
     val isRead: Boolean = false,
     val contentAvailable: Boolean = message != null,
+    val events: List<JourneyEvent> = emptyList(),
 ) {
     val totalDurationMillis: Long
         get() = (journeyEndEpochMillis - journeyStartEpochMillis).coerceAtLeast(1L)

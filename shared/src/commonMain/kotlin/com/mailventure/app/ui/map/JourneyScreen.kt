@@ -1,6 +1,7 @@
 package com.mailventure.app.ui.map
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,12 +36,16 @@ import com.mailventure.app.design.ScreenHeader
 import com.mailventure.app.design.SectionLabel
 import com.mailventure.app.design.TagChip
 import com.mailventure.app.design.TransportGlyph
+import com.mailventure.app.design.journeyEventColor
 import com.mailventure.app.domain.JourneyMath
+import com.mailventure.app.model.JourneyEvent
 import com.mailventure.app.model.Letter
 import com.mailventure.app.model.LetterBox
 import com.mailventure.app.ui.components.StatusChip
 import com.mailventure.app.util.formatDistance
 import com.mailventure.app.util.formatEta
+import com.mailventure.app.util.formatEventDate
+import com.mailventure.app.util.formatEventTime
 import com.mailventure.app.util.formatProgress
 
 @Composable
@@ -189,6 +194,8 @@ fun JourneyScreen(
             }
         }
 
+        JourneyDiary(letter = letter, nowEpochMillis = nowEpochMillis)
+
         if (delivered) {
             val body = letter.message
             if (body != null) {
@@ -264,4 +271,145 @@ private fun SealedLetterCard(
         Spacer(Modifier.height(12.dp))
         PrimaryButton(label = actionLabel, onClick = onAction)
     }
+}
+
+@Composable
+private fun JourneyDiary(
+    letter: Letter,
+    nowEpochMillis: Long,
+) {
+    val happened = letter.events
+        .filter { it.eventAtEpochMillis <= nowEpochMillis }
+        .sortedBy { it.sequence }
+    val next = letter.events
+        .filter { it.eventAtEpochMillis > nowEpochMillis }
+        .minByOrNull { it.eventAtEpochMillis }
+
+    Postcard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Journey diary")
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (letter.events.isEmpty()) {
+                    "Being written"
+                } else {
+                    "${happened.size} of ${letter.events.size} entries"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MvColors.InkSoft,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (happened.isEmpty()) {
+            Text(
+                text = "The first page is still blank. The messenger has just set off " +
+                    "and will write here as the journey unfolds.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MvColors.InkSoft,
+                fontStyle = FontStyle.Italic,
+            )
+        } else {
+            happened.forEachIndexed { index, event ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .width(1.dp)
+                            .height(10.dp),
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawLine(
+                                color = MvColors.Sand,
+                                start = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+                                end = androidx.compose.ui.geometry.Offset(
+                                    size.width / 2f,
+                                    size.height,
+                                ),
+                                strokeWidth = size.width,
+                            )
+                        }
+                    }
+                }
+                DiaryEntry(event = event)
+            }
+        }
+
+        if (next != null) {
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MvColors.PaperDeep,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MvIcon(
+                        kind = MvIconKind.CLOCK,
+                        size = 15.dp,
+                        tint = MvColors.Terracotta,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Next: ${next.title} · ${formatEventDate(next.eventAtEpochMillis)} " +
+                            "at ${formatEventTime(next.eventAtEpochMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MvColors.InkSoft,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiaryEntry(event: JourneyEvent) {
+    val accent = journeyEventColor(event.type)
+    Row(Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .padding(top = 3.dp)
+                .size(13.dp),
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(color = accent.copy(alpha = 0.18f), radius = size.minDimension / 2f)
+                drawCircle(color = accent, radius = size.minDimension / 4.2f)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = event.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MvColors.Ink,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = eventMeta(event),
+                style = MaterialTheme.typography.labelSmall,
+                color = MvColors.Terracotta,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = event.narrative,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MvColors.InkSoft,
+            )
+        }
+    }
+}
+
+private fun eventMeta(event: JourneyEvent): String {
+    val parts = buildList {
+        add(event.placeName)
+        if (event.country.isNotBlank() && event.country != event.placeName) {
+            add(event.country)
+        }
+        add(formatEventDate(event.eventAtEpochMillis))
+        add(formatEventTime(event.eventAtEpochMillis))
+    }
+    return parts.distinct().joinToString(" · ")
 }
