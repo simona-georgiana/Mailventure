@@ -1,9 +1,9 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-06 (Phase 1 app polish complete: P1-M, P1-E, P1-N, P1-D, P1-U, P1-V1)
+> **Snapshot:** 2026-12-06 (Phase 1 app polish complete & pushed: P1-M, P1-E, P1-N, P1-D, P1-U, P1-V1)
 > **Branch:** `main`
-> **Local commits ahead of `origin/main` (`28bf3b9`):** `d6c287e` (P1-M), `fa98ed9` (P1-E), `94e6b19` (P1-N), plus this P1-D/P1-U/P1-V1 commit. Run `git push origin main` once signed into GitHub on this machine.
-> **Remote:** `origin/main` at `28bf3b9` (non-interactive push blocked only by missing GitHub credentials in this Windows session).
+> **Last code/docs commit:** `eef1d5c` (following `d6c287e` P1-M, `fa98ed9` P1-E, `94e6b19` P1-N).
+> **Remote:** `origin/main` is synced and ready for Phase 2.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
