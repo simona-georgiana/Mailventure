@@ -1,10 +1,10 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-07 (judge-facing README written; demo video still public)
+> **Snapshot:** 2026-12-07 (competition year corrected to 2027; judge-facing README ready)
 > **Branch:** `main`
-> **Last code/docs commit:** `62b673b` (judge-ready README and fast-demo task fix; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
-> **Remote:** `origin/main` synced after the README checkpoint; ready for Phase 2.
-> **Contest deadline:** 2026-12-07, 23:59 CET
+> **Last code/docs commit:** `627c626` (2027 contest naming; judge-ready README at `62b673b`; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
+> **Remote:** `origin/main` synced after the competition-year correction; ready for Phase 2.
+> **Contest deadline:** 2027 edition — official deadline to be confirmed
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
 
@@ -292,6 +292,20 @@ labels:
   opens the offline showcase. All local README links resolve and GitHub's
   Markdown API renders the new sections. No app code, Supabase configuration or
   database contents changed.
+
+### Competition year corrected to 2027 (`627c626`)
+
+- `README.md` now names the **Kotlin Multiplatform Contest 2027** and the
+  **KotlinConf 2027** jury in both the introduction and the Contest section.
+- `ESSAY.md` now names the **Kotlin Multiplatform Contest 2027 Essay**.
+- Removed the old 2026 contest date range rather than invent 2027 dates. The
+  competition deadline line above now points to the 2027 edition without a
+  guessed date.
+- Historical log dates, commit dates, project milestones, the licence
+  copyright year and the `leo2026` test handle were left unchanged.
+- Verified publicly: the GitHub README contains both 2027 names and no old-year
+  contest or KotlinConf references; the embedded demo player is still present.
+  No app code, Supabase configuration or database contents changed.
 
 ### P1-M1 checkpoint
 
