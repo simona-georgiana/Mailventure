@@ -1,9 +1,9 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-07 (Phase 1 complete; public README now plays the demo video)
+> **Snapshot:** 2026-12-07 (judge-facing README written; demo video still public)
 > **Branch:** `main`
-> **Last code/docs commit:** `f0bbe72` (README demo player; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
-> **Remote:** `origin/main` is synced and ready for Phase 2.
+> **Last code/docs commit:** `62b673b` (judge-ready README and fast-demo task fix; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
+> **Remote:** `origin/main` synced after the README checkpoint; ready for Phase 2.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
 > `0002` migration yet.
@@ -264,6 +264,34 @@ labels:
   an anonymous range request to the player source returns `206 video/mp4`; and
   browser playback advanced past 30 s with no console errors. The uploaded
   asset's SHA-256 matches `demo.mp4`.
+
+### Judge-ready README (`62b673b`)
+
+- `README.md` now opens with the existing GitHub-hosted demo player and a
+  **How to Try Mailventure** section before the status table.
+- Documented the three entry paths: the 90-second video, the offline showcase
+  APK, and the full production APK/Desktop app. The live Supabase URL and
+  publishable key are already committed, so judges do not create a project or
+  configure keys.
+- Added a complete Ada → Sam walkthrough against production: create two
+  accounts, search by handle, compose, follow the map and diary, then receive
+  the letter sealed and unsealed after arrival. Production is honestly stated as
+  **30 minutes – 30 days**.
+- Documented the optional built-in Ada/Sam fast-demo accounts and the
+  90–150-second walkthrough. `DemoBackend` is blank in the public snapshot, so
+  those one-tap buttons require the separate demo project; the README says so
+  instead of implying the shortcuts already work.
+- Split optional developer setup (source builds, tests, fresh Supabase, fast
+  demo) from the judge path. Tightened the roadmap and corrected stale atlas
+  counts (202 countries / 1,429 coastlines / 1,251 route places).
+- Fixed `docs/DEMO_SETUP.md` to use the real `:androidApp:installDemo` task and
+  the correct step reference.
+- Verification: `:androidApp:assembleDebug` and `:desktopApp:compileKotlin`
+  succeed; both prebuilt APKs install on the `Medium_Phone` emulator and the
+  production APK opens the live sign-in/create-account screen; the demo APK
+  opens the offline showcase. All local README links resolve and GitHub's
+  Markdown API renders the new sections. No app code, Supabase configuration or
+  database contents changed.
 
 ### P1-M1 checkpoint
 
