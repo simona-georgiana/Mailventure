@@ -1,14 +1,17 @@
 package com.mailventure.app.demo
 
+import com.mailventure.app.model.Profile
+
 /**
- * The public, disposable demo backend.
+ * Optional hosted demo backend.
  *
- * These values are only selected by the demo entry points (the Android `demo`
- * build type and the Desktop `runDemo` task). The production app always uses
- * [com.mailventure.app.data.remote.SupabaseConfig] instead.
+ * The fast demo works without this: when both values are blank the demo entry
+ * points run a completely local, on-device simulation (see
+ * [LocalDemoLetterRepository]). Filling them in switches the demo to a separate
+ * Free-plan Supabase project, which is useful when you want two physical
+ * devices to exchange a letter.
  *
- * Fill in the URL and publishable key of the separate Free-plan demo project.
- * Both are public and safe to commit. Never put a service_role key here.
+ * Both values are public and safe to commit. Never put a service_role key here.
  */
 object DemoBackend {
     const val URL: String = ""
@@ -18,22 +21,37 @@ object DemoBackend {
         get() = URL.isNotBlank() && ANON_KEY.isNotBlank()
 }
 
-/** One of the two real accounts that live in the demo project. */
+/**
+ * One of the two travellers in the showcase.
+ *
+ * [email] and [password] are only used by the optional hosted demo backend.
+ * The default local demo never sends them anywhere; it simply switches the
+ * active traveller on this device.
+ */
 data class DemoAccount(
+    val id: String,
     val email: String,
     val password: String,
     val handle: String,
     val displayName: String,
     val role: String,
-)
+) {
+    fun toProfile(): Profile = Profile(
+        id = id,
+        handle = handle,
+        displayName = displayName,
+    )
+}
 
 /**
- * The two real Supabase accounts used by the showcase. They are created in the
- * demo project only; their passwords are public on purpose and grant access to
- * nothing but disposable demo data.
+ * Ada and Sam are fixed demo identities. In the local demo they are not
+ * Supabase users at all; they are two roles that share one on-device letter
+ * store. If you configure the optional hosted backend, create matching
+ * accounts in that separate project.
  */
 object DemoAccounts {
     val sender = DemoAccount(
+        id = "demo-ada",
         email = "mailventure.demo.sender@example.com",
         password = "MailventureDemoSender1!",
         handle = "ada_demo",
@@ -42,6 +60,7 @@ object DemoAccounts {
     )
 
     val recipient = DemoAccount(
+        id = "demo-sam",
         email = "mailventure.demo.recipient@example.com",
         password = "MailventureDemoRecipient1!",
         handle = "sam_demo",
@@ -53,4 +72,30 @@ object DemoAccounts {
 
     fun byEmail(email: String?): DemoAccount? =
         all.firstOrNull { it.email.equals(email, ignoreCase = true) }
+
+    fun byId(id: String?): DemoAccount? =
+        all.firstOrNull { it.id == id }
+
+    fun byHandle(handle: String?): DemoAccount? =
+        all.firstOrNull { it.handle.equals(handle, ignoreCase = true) }
+
+    /** The other traveller, used for the one-tap account switch. */
+    fun otherThan(account: DemoAccount): DemoAccount =
+        all.first { it.id != account.id }
+
+    /**
+     * Handle search for the compose screen. The current traveller is excluded
+     * so the demo always sends to the opposite side of the conversation.
+     */
+    fun search(query: String, excludeId: String? = null): List<Profile> {
+        val trimmed = query.trim().lowercase()
+        if (trimmed.length < 2) return emptyList()
+        return all
+            .filter { it.id != excludeId }
+            .filter {
+                it.handle.lowercase().contains(trimmed) ||
+                    it.displayName.lowercase().contains(trimmed)
+            }
+            .map { it.toProfile() }
+    }
 }

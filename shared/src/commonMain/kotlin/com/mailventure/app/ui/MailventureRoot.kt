@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.mailventure.app.AppContainer
@@ -13,6 +14,7 @@ import com.mailventure.app.ui.auth.AuthScreen
 import com.mailventure.app.ui.auth.HandleScreen
 import com.mailventure.app.ui.auth.ProfileLoadErrorScreen
 import com.mailventure.app.ui.auth.SplashScreen
+import com.mailventure.app.ui.demo.DemoWelcomeScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -22,6 +24,11 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun MailventureRoot(container: AppContainer) {
+    if (container.isLocalDemo) {
+        LocalDemoRoot(container)
+        return
+    }
+
     val session by container.auth.session.collectAsState()
     val authReady by container.auth.isReady.collectAsState()
     val profile by container.profiles.profile.collectAsState()
@@ -116,6 +123,58 @@ fun MailventureRoot(container: AppContainer) {
             onSignOut = { scope.launch { container.auth.signOut() } },
             profileSearch = { query -> container.profiles.search(query) },
             notificationStore = container.notifications,
+        )
+    }
+}
+
+/**
+ * The self-contained fast demo: no splash, no sign-in and no network. The
+ * active traveller is just a role over one local letter store, so the judge can
+ * switch sides with one tap while the journey clock keeps running.
+ */
+@Composable
+private fun LocalDemoRoot(container: AppContainer) {
+    val session = container.demoSession ?: return
+    val repository = container.demoLetters ?: return
+    val account by session.account.collectAsState()
+    val current = account
+    val navigator = remember(current?.id) { AppNavigator() }
+
+    LaunchedEffect(current?.id) {
+        if (current == null) {
+            repository.clear()
+            return@LaunchedEffect
+        }
+        repository.refresh()
+        while (true) {
+            delay(1_000L)
+            repository.refresh()
+        }
+    }
+
+    if (current == null) {
+        DemoWelcomeScreen(
+            onContinue = { session.signIn(it) },
+            onReset = { repository.reset() },
+        )
+        return
+    }
+
+    val other = DemoAccounts.otherThan(current)
+    key(current.id) {
+        MailventureApp(
+            repository = repository,
+            navigator = navigator,
+            profile = current.toProfile(),
+            bannerText = "Fast demo · ${current.displayName} · arrivals take 90-150 s.",
+            bannerActionLabel = "Switch to ${other.displayName}",
+            onBannerAction = { session.signOut() },
+            onSignOut = { session.signOut() },
+            profileSearch = { query ->
+                DemoAccounts.search(query, excludeId = current.id)
+            },
+            notificationStore = container.notifications,
+            nowIntervalMillis = 1_000L,
         )
     }
 }

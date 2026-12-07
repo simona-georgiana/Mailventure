@@ -35,16 +35,50 @@ There are three ways to try it:
 | Path | What you get | Setup |
 |---|---|---|
 | **Watch the demo** | The 90-second tour above | None |
-| **Offline showcase** | Sample letters, maps and diaries; no account | Install the demo APK |
+| **Fast demo** | The complete Ada → Sam journey on one device; arrivals in 90–150 seconds | Install the demo APK. No account, backend or API key |
 | **Full app** | Real accounts, two-device letters and live journeys | Install the production APK or run Desktop |
 
-**Short on time?** Watch the video, install the offline showcase APK, and open
-one of the delivered letters. For the real backend flow, follow the Ada → Sam
-walkthrough below.
+**Short on time?** Install the Fast Demo APK below. It is the quickest way to
+test sending, the map, the journey diary, the sealed letter and the arrival
+unlock without creating an account.
 
-### Install and launch
+### Fast demo (recommended for judges)
 
-#### Android (fastest)
+The Fast Demo is a separate, side-by-side app. It runs entirely on the device:
+there is no Supabase project, no environment variable and no API key to
+configure. Ada and Sam are two roles over one local letter store, so you can
+test both sides on a single phone.
+
+1. Download
+   [`Mailventure-demo.apk`](https://github.com/simona-georgiana/Mailventure/raw/main/apks/Mailventure-demo.apk)
+   and install it:
+
+   ```bash
+   adb install -r apks/Mailventure-demo.apk
+   ```
+
+2. Open **Mailventure Demo** and choose **Continue as Ada · sender**.
+3. Choose **Write a letter**, search for `sam_demo`, write a message, pick any
+   route and transport, then choose **Send letter**.
+4. Tap **Switch to Sam** in the banner at the top. Sam's inbox shows the same
+   letter travelling, with the words sealed.
+5. Wait 90–150 seconds. The app refreshes every second; on arrival the letter
+   unseals automatically. Switch back to Ada to see the delivered outbox and the
+   same journey diary.
+
+Use **Profile → Sign out** to return to the traveller picker. The welcome screen
+also has **Reset demo letters** for a clean start. The Fast Demo never touches
+the production database or the production app.
+
+To run the same Fast Demo on Desktop:
+
+```bash
+./gradlew :desktopApp:runDemo
+```
+
+### Full app (production backend)
+
+#### Android
 
 1. Download
    [`Mailventure-production-debug.apk`](https://github.com/simona-georgiana/Mailventure/raw/main/apks/Mailventure-production-debug.apk).
@@ -76,19 +110,7 @@ screen. To build a native package for the current operating system:
 ./gradlew :desktopApp:packageDistributionForCurrentOS
 ```
 
-#### Offline showcase (no account)
-
-[`Mailventure-demo.apk`](https://github.com/simona-georgiana/Mailventure/raw/main/apks/Mailventure-demo.apk)
-is a separate, side-by-side app for a quick look without an account. It opens
-directly on a populated Home screen with sample in-transit and delivered
-letters, maps and journey diaries. The banner reads **Offline demo**, and the
-app never touches the production backend.
-
-```bash
-adb install -r apks/Mailventure-demo.apk
-```
-
-### Test the complete Ada → Sam journey
+### Test the production Ada → Sam journey
 
 This is the real two-account flow against the already-configured production
 backend. No Supabase project or key is needed. Use two clients for the clearest
@@ -156,62 +178,55 @@ words immediately, because the sender can always read the letter.
 Production journeys are intentionally real: the server clamps them to **30
 minutes – 30 days**, and no client can shorten that. A short route and a fast
 transport give the quickest result, but arrival still takes at least half an
-hour.
+hour. Use the Fast Demo above if you want to see the complete arrival sequence
+in 90–150 seconds.
 
-- To see the arrived state immediately, open one of the delivered sample letters
-  in the offline showcase APK.
-- To watch a real two-account letter arrive in **90–150 seconds**, use the
-  optional fast demo described below.
+### Fast demo vs production
 
-### About the built-in Ada and Sam accounts
+| | Fast Demo APK | Production app |
+|---|---|---|
+| **Backend** | None; local on-device store | Live Supabase project, already configured |
+| **Accounts** | Ada and Sam roles, switch in one tap | Real email/password accounts |
+| **Arrival** | 90–150 seconds | 30 minutes – 30 days |
+| **Scope** | One device, both sides of the letter | Two devices or two accounts |
+| **Production data** | Never touched | Real, persistent letters |
 
-The one-tap **Continue as Ada / Continue as Sam** buttons belong to the optional
-fast-demo build. They sign in to a separate, disposable Supabase project with
-shortened journeys; they are **not** production accounts.
-
-The public repository ships `DemoBackend` blank, so those shortcuts are inactive
-until the separate demo project is configured once. See
-[docs/DEMO_SETUP.md](docs/DEMO_SETUP.md) if you want that path. It is not needed
-for the production Ada → Sam test above: there you create the two accounts in
-the live app, and everything except the shortened journey time works the same.
-
-#### Fast Ada → Sam walkthrough (optional)
-
-After completing the one-time demo setup:
-
-1. Launch the demo entry point:
-
-   ```bash
-   ./gradlew :desktopApp:runDemo
-   # or, for the separate Android app:
-   ./gradlew :androidApp:installDemo
-   ```
-
-2. On the sign-in screen choose **Continue as Ada · sender**.
-3. Choose **Write a letter**, search for `sam_demo`, write a message, pick any
-   route and transport, and send it.
-4. Sign out and choose **Continue as Sam · recipient**, or repeat on a second
-   demo client. Sam's inbox shows the letter as travelling and keeps the words
-   sealed.
-5. Wait 90–150 seconds. The demo refreshes every few seconds; on arrival the
-   letter unseals for Sam, and the diary and status match on both sides.
-
-These are the real seeded accounts in the disposable demo project, not the
-production accounts from the previous walkthrough.
+The Fast Demo is a clearly labelled simulation for the contest. The production
+app keeps the real server rules, authentication, row-level security and sealed
+recipient content. Developers who specifically want two devices on a disposable
+Supabase project can use the optional hosted-demo path in
+[docs/DEMO_SETUP.md](docs/DEMO_SETUP.md); judges do not need it.
 
 ### What to verify
+
+In the **Fast Demo**, verify that:
+
+- Ada sees her own words immediately in the outbox.
+- Sam sees the travelling letter, route, map and diary, but not the words.
+- The banner switches between Ada and Sam without losing the journey.
+- The letter arrives in 90–150 seconds and unseals automatically for Sam.
+- The same diary and delivered state are visible from both sides.
+- **Reset demo letters** starts a clean demo.
+
+In the **production app**, additionally verify:
 
 - Account creation, sign-in and session restore after restarting the app.
 - Recipient discovery by handle, with email addresses kept private.
 - Route preview, map focus, zoom, pan and reset.
-- The sender can read the letter immediately.
-- The recipient sees the travelling letter but not its words until arrival.
 - Journey diary entries and the Home bell update for both participants.
-- On arrival the letter unseals and both inbox/outbox states agree.
 - Progress continues after closing and reopening the app.
 
 ### Troubleshooting
 
+- **The Fast Demo shows a sign-in form:** you opened the production APK or an
+  older demo APK. Install the current `Mailventure-demo.apk`; it opens on the
+  Ada/Sam traveller picker and never asks for an account.
+- **The Fast Demo letter is not there:** switch back to the traveller who sent
+  it, or use **Reset demo letters** on the welcome screen. Local demo data is
+  removed if you clear the app's storage.
+- **The letter has not arrived in the Fast Demo:** wait the full 90–150 seconds
+  shown by the journey screen. Leaving and reopening the app does not reset the
+  clock; progress is derived from timestamps.
 - **The app shows “Offline demo”:** the production URL or key is missing. This
   repository already contains both, so rebuild rather than creating a project.
 - **Sign-in fails:** check the password length and that you are using the email
@@ -219,11 +234,9 @@ production accounts from the previous walkthrough.
   sent.
 - **A handle is rejected:** handles are 3–20 lowercase letters, numbers or `_`,
   and must be unique.
-- **The letter has not arrived:** this is expected. Production travel is real
-  time, with a 30-minute minimum. Reopening the app does not skip the wait.
-- **The one-tap demo buttons are missing:** `DemoBackend` is blank in the public
-  snapshot. Configure the optional fast demo if you need it; the production
-  flow does not use those buttons.
+- **A production letter has not arrived:** this is expected. Production travel
+  is real time, with a 30-minute minimum. Reopening the app does not skip the
+  wait; use the Fast Demo to see the arrival flow quickly.
 
 ---
 
@@ -231,10 +244,11 @@ production accounts from the previous walkthrough.
 
 | Platform | Status | Notes |
 |---|---|---|
-| **Android** |  Built and run | `:androidApp:assembleDebug` succeeds; verified on an emulator |
-| **Desktop (JVM)** |  Built and run | `:desktopApp:run` launches the app window |
+| **Android** |  Built and run | Production and demo APKs build; verified on an emulator |
+| **Desktop (JVM)** |  Built and run | `:desktopApp:run` and `:desktopApp:runDemo` launch the app window |
 | **iOS** |  Target present, not yet run | The shared iOS framework compiles (`:shared:compileKotlinIosSimulatorArm64`), but this machine has no Xcode, so the iOS app has not been built or launched here |
 | **Backend** |  Live, verified with two accounts | Free Supabase project connected; auth, profiles, handle search, letter creation, sealed content and RLS were exercised from this machine. A two-device UI run is still pending |
+| **Fast Demo** |  Self-contained | Ada/Sam, sealed content and 90–150-second arrivals verified on one device; no backend or key |
 
 Honesty matters more than a badge: iOS is a real, configured target in the
 project, but it is **not claimed as verified** until it has actually been built
@@ -245,7 +259,7 @@ run is still pending.
 
 The APKs in [`apks/`](apks/) were installed on an Android emulator while
 preparing this guide: the production APK opens on the live sign-in screen and
-the demo APK opens on the offline showcase.
+the demo APK opens on the Ada/Sam traveller picker.
 
 ---
 
@@ -286,10 +300,11 @@ the demo APK opens on the offline showcase.
   zoom, 1,251 route places, route-focused opening, visible `+` / `−` / Reset
   controls, constrained panning, wheel and drag zoom on Desktop, pinch-to-zoom
   on Android.
-- **Isolated fast demo** — an optional demo build against a second free Supabase
-  project shortens server-calculated journeys to 90–150 seconds for the contest
-  presentation. Production users, letters, RLS and journey durations are
-  untouched. Setup is required on a fresh clone; see
+- **Self-contained Fast Demo** — a separate demo APK runs Ada and Sam on one
+  device with a local letter store, sealed recipient content and 90–150-second
+  journeys. No Supabase project, API key or network is needed, and production
+  users, letters, RLS and journey durations are untouched. An optional hosted
+  demo project is available for two-device demos; see
   [docs/DEMO_SETUP.md](docs/DEMO_SETUP.md).
 - **Profile** — travel statistics, preferences, account details and sign-out.
 - **Shared UI** — the same Compose Multiplatform screens run on Android, iOS and
@@ -406,8 +421,9 @@ The tests cover the journey maths (distance, duration, transport and
 personality effects), journey progress, formatting helpers, profile initials,
 handle validation, the sealed-letter content rule, the map camera (route fitting,
 focal-point zoom, pan bounds and a Madrid-London fit), route planning through
-intermediate places, antimeridian handling, deterministic journey events, and the
-sender/recipient diary equality rule.
+intermediate places, antimeridian handling, deterministic journey events, the
+sender/recipient diary equality rule, and the complete local Fast Demo flow
+(Ada sends, Sam stays sealed, then unseals after 90–150 seconds).
 
 ### Fresh Supabase project (only for a fork)
 
@@ -425,16 +441,17 @@ connected, so this step is only for a fork or a new deployment. Follow
 5. Copy the **Project URL** and **publishable or anon key** into
    `shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt`.
 
-With both values blank, the app runs in the offline demo mode shown by the
-banner at the top of the screen. With both values filled, accounts and letters
-are real and shared across devices.
+With both values blank, the production app falls back to the read-only offline
+sample. With both values filled, accounts and letters are real and shared across
+devices.
 
-The optional fast demo is deliberately ignored by this production path. Its
-separate Free-plan project and public key live in
-`shared/src/commonMain/kotlin/com/mailventure/app/demo/DemoMode.kt`, and only
-the `demo` Android build type or the `:desktopApp:runDemo` task selects them.
-Its shortened `create_letter()` lives outside `supabase/migrations`, so a normal
-database push can never apply it to production.
+The Fast Demo does not use this production path. Its demo build has its own
+on-device Ada/Sam store, so it works even with no network or backend. Only if
+`DemoBackend` in
+`shared/src/commonMain/kotlin/com/mailventure/app/demo/DemoMode.kt` is filled in
+does the demo switch to a separate hosted Supabase project. Its shortened
+`create_letter()` lives outside `supabase/migrations`, so a normal database push
+can never apply it to production.
 
 The live project has been checked with two real accounts: sign-up, password
 sign-in, profile creation, handle search, letter creation, sealed recipient
@@ -444,25 +461,36 @@ content before arrival, and the server's refusal to let a recipient rewrite
 > Never commit the `service_role` key. The app only uses the public `anon` key
 > plus the signed-in user's access token.
 
-### Fast demo project (optional)
+### Fast demo from source
 
-Only needed for a 90–150 second journey. It uses a second **free** Supabase
-project, real accounts, real persistence and the same recipient locking. The
-public snapshot ships `DemoBackend` blank, so complete the one-time setup in
-[docs/DEMO_SETUP.md](docs/DEMO_SETUP.md) first.
+The demo build needs no backend setup. It runs Ada and Sam over one local
+letter store on the device, so the only requirement is the normal JDK/Android
+toolchain.
 
 ```bash
 # Android: separate package id and app name, installs next to production
 ./gradlew :androidApp:installDemo
 
-# Desktop: separate window titled “Mailventure Demo”
+# Desktop: separate window titled "Mailventure Demo"
 ./gradlew :desktopApp:runDemo
 ```
 
-Once the demo backend is configured, the demo sign-in screen offers one-tap
-buttons for the two real demo accounts (Ada, the sender, and Sam, the
-recipient) and keeps the normal email/password form available. Normal builds
-never show these shortcuts and never select the demo backend.
+Open the traveller picker, choose Ada or Sam, and switch with the banner button.
+Letters are stored locally and can be reset from the welcome screen.
+
+#### Optional hosted demo backend
+
+If you want two separate devices to exchange a demo letter through Supabase,
+create a second **free** project and fill `DemoBackend.URL` and
+`DemoBackend.ANON_KEY` in
+`shared/src/commonMain/kotlin/com/mailventure/app/demo/DemoMode.kt`. Apply the
+normal migrations plus [`supabase/demo/0001_demo.sql`](supabase/demo/0001_demo.sql)
+and create the two demo users. The full steps are in
+[docs/DEMO_SETUP.md](docs/DEMO_SETUP.md).
+
+That hosted path is optional and uses a separate project only. The default
+public demo needs none of it, and normal production builds never select the
+demo backend or show the demo account shortcuts.
 
 ---
 

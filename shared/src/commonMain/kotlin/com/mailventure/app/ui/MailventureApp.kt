@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -120,6 +121,8 @@ fun MailventureApp(
     navigator: AppNavigator,
     profile: Profile?,
     bannerText: String?,
+    bannerActionLabel: String? = null,
+    onBannerAction: (() -> Unit)? = null,
     onSignOut: (() -> Unit)?,
     profileSearch: (suspend (String) -> List<Profile>)?,
     notificationStore: NotificationStore,
@@ -173,7 +176,11 @@ fun MailventureApp(
                     .padding(innerPadding),
             ) {
                 if (bannerText != null) {
-                    DemoBanner(bannerText)
+                    DemoBanner(
+                        text = bannerText,
+                        actionLabel = bannerActionLabel,
+                        onAction = onBannerAction,
+                    )
                 }
                 Box(modifier = Modifier.fillMaxSize().weight(1f)) {
                     AnimatedContent(
@@ -275,13 +282,17 @@ fun MailventureApp(
 }
 
 @Composable
-private fun DemoBanner(text: String) {
+private fun DemoBanner(
+    text: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Surface(
         color = MvColors.Gold.copy(alpha = 0.18f),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MvIcon(
@@ -292,9 +303,19 @@ private fun DemoBanner(text: String) {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = text,
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelSmall,
                 color = MvColors.TerracottaDark,
             )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MvColors.TerracottaDark,
+                    )
+                }
+            }
         }
     }
 }
