@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/e2c42f51-e0f5-44f4-a163-0cb14e533555
 The app is already connected to its live Supabase backend. **You do not need to
 create a Supabase project, set environment variables, or paste API keys.** The
 public project URL and publishable key are committed in
-`shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt`;
+[`SupabaseConfig.kt`](shared/src/commonMain/kotlin/com/mailventure/app/data/remote/SupabaseConfig.kt);
 row-level security protects every table.
 
 There are three ways to try it:
