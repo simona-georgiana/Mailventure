@@ -72,7 +72,7 @@ object DemoBackend {
 ```
 
 The demo account emails, passwords, handles and display names are defined in
-the same file and must match the users created in step 1.4. They are committed
+the same file and must match the users created in step 5. They are committed
 on purpose: the demo project is disposable and contains no real data.
 
 The normal build never selects this backend. `DemoMode.kt` is only read when
@@ -89,12 +89,12 @@ Android, production (unchanged):
 Android, fast demo (separate app id, installable next to production):
 
 ```bash
-./gradlew :androidApp:installDemoDebug
+./gradlew :androidApp:installDemo
 ```
 
 The demo app is named **Mailventure Demo** and its package id ends in `.demo`.
-If your Gradle version names the task differently, `./gradlew :androidApp:tasks`
-lists the generated `assembleDemo` / `installDemo` tasks.
+`./gradlew :androidApp:tasks --all` lists the generated `assembleDemo` and
+`installDemo` tasks.
 
 Desktop, production:
 
