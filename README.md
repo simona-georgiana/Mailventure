@@ -9,6 +9,17 @@ The project is built for the **Kotlin Multiplatform Contest 2026** and is
 designed to run on **Android**, **iOS** and **Desktop** from one shared Compose
 Multiplatform codebase.
 
+## Demo
+
+A 90-second walkthrough of the complete journey: compose a letter, send it
+across the living atlas, follow the messenger, and open the letter after it
+arrives.
+
+https://github.com/user-attachments/assets/e2c42f51-e0f5-44f4-a163-0cb14e533555
+
+*The same recording is kept in this repository as [`demo.mp4`](demo.mp4)
+(1080p, 7.4 MB).*
+
 ---
 
 ## Status
