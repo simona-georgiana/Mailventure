@@ -1,12 +1,12 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-07 (competition year corrected to 2027; judge-facing README ready)
+> **Snapshot:** 2026-12-07 (self-contained Fast Demo shipped; judge path complete)
 > **Branch:** `main`
-> **Last code/docs commit:** `627c626` (2027 contest naming; judge-ready README at `62b673b`; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
-> **Remote:** `origin/main` synced after the competition-year correction; ready for Phase 2.
+> **Last code/docs commit:** `175fcf5` (Fast Demo implementation at `18c07e2`, rebuilt demo APK at `175fcf5`; 2027 contest naming at `627c626`; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
+> **Remote:** `origin/main` synced after the Fast Demo release.
 > **Contest deadline:** 2027 edition — official deadline to be confirmed
-> **Demo priority:** finish and polish the app first; do **not** run the pending
-> `0002` migration yet.
+> **Demo priority:** the demo is self-contained and verified on Android; do
+> **not** run the pending `0002` migration yet.
 
 Read this file first when resuming. It records exactly what is done, what is
 dirty in the working tree, what is blocked, and the precise next action.
@@ -29,63 +29,62 @@ dirty in the working tree, what is blocked, and the precise next action.
 
 ## 1. TL;DR
 
-- The app is functionally complete but **not yet polished enough for the video**.
-- The biggest visible gaps are:
-  1. the route has no legend;
-  2. **rest-break events do not exist**;
-  3. notifications use raw event titles instead of “Your letter stopped in …”;
-  4. the diary timeline is functional but visually plain;
-  5. arrival does not auto-unseal a letter that is already open;
-  6. no distance/duration preview before sending.
-- **The map is now genuinely readable.** It uses Natural Earth 1:50m countries
-  plus a separate 1:50m coastline layer, five parchment land tints, dark inland
-  borders and darker coastlines. Labels are placed by a collision-aware engine
-  with zoom-dependent density, route/marker/control safe areas and paper plates.
-- **P1-M1 is done and verified.** The messenger now samples wall-clock time on
-  every frame and glides along the planned polyline between coarse refreshes.
-  Country outlines are cached per viewport and transformed by the camera, so the
-  animation no longer re-tessellates the atlas each frame. The messenger pulse
-  stops when a letter is not travelling, so an idle or delivered map renders
-  **zero frames** instead of redrawing the atlas forever.
-- **Android** was visually verified for the latest map/route/diary/notifications
-  build, including route zoom, waypoint/country label density, high zoom,
-  zoom-out and full-world Reset. **Desktop** was previously verified for the
-  Madrid → London map, route, progress and sealed letter; only the **new**
-  changes need re-verification.
+- **The judge path is complete and needs no setup.** The demo APK now contains a
+  self-contained Fast Demo: Ada and Sam are roles over one local letter store,
+  the recipient sees the route, map and diary immediately but the words stay
+  sealed, and the letter arrives in **90–150 seconds**. No Supabase project,
+  API key, account or network connection is required.
+- **The full Ada → Sam flow was verified on an Android emulator:** send as Ada,
+  switch to Sam with the banner button, confirm the sealed letter while
+  travelling, watch it unseal on arrival, switch back to Ada, and confirm the
+  letter survives an app restart.
+- **Production is untouched.** The live Supabase project, authentication,
+  repository code, RLS policies, sealed content and the 30-minute–30-day
+  production clamp are unchanged. Normal builds never select the demo
+  repository.
+- **The map and journey experience are complete:** Natural Earth 1:50m atlas,
+  readable labels, smooth frame-sampled motion, route legend, rest breaks,
+  letter-centric notifications, day-grouped diary and auto-unseal on arrival.
 - The production `journey_events` table is still **absent** (`PGRST205`), so the
-  diary uses the deterministic local fallback. That is intentional for now.
-- The journey-upgrade changeset is being committed as a working checkpoint in
-  this step (see §4), together with this documentation.
+  diary uses the deterministic local fallback. That is intentional until
+  Phase 3.
+- The optional **hosted** demo path remains available for developers who want
+  two devices on a disposable Supabase project. It is documented but not needed
+  for judging.
 
 ---
 
 ## 2. Current build and test status
 
-Verified on 2026-12-06:
+Verified on 2026-12-07:
 
 | Command | Result |
 |---|---|
-| `./gradlew :shared:desktopTest` | ✅ 58 tests / 10 classes, 0 failures |
+| `./gradlew :shared:desktopTest` | ✅ 62 tests, 0 failures |
+| `./gradlew :shared:testAndroidHostTest` | ✅ 63 tests, 0 failures |
 | `./gradlew :androidApp:assembleDebug` | ✅ |
-| `./gradlew :androidApp:assembleDemo` | ✅ (visually verified on `Medium_Phone_API_37.0`) |
+| `./gradlew :androidApp:assembleDemo` | ✅ (Fast Demo verified end to end on `Medium_Phone_API_37.0`) |
 | `./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin` | ✅ |
-| `./gradlew :shared:compileKotlinIosSimulatorArm64` | ⏭️ Skipped on Windows host (macOS required; no iOS-specific files modified) |
+| `./gradlew :shared:compileKotlinIosSimulatorArm64` | ✅ (shared iOS code; iOS app still not launched) |
 
-Test classes: `JourneyEventTest` (6), `JourneyMathTest` (6),
-`JourneyRouteTest` (8), `LetterJourneyTest` (7), `MapCameraTest` (9),
+Test classes include `JourneyEventTest` (11), `JourneyMathTest` (6),
+`JourneyRouteTest` (8), `LetterJourneyTest` (7), `MapCameraTest` (11),
 `ProfileAndDeliveryTest` (5), `SharedCommonTest` (1), `SupabaseClientTest` (3),
-`WorldAtlasTest` (2), `LabelLayoutTest` (4).
+`WorldAtlasTest` (2), `LabelLayoutTest` (4) and the new `FastDemoFlowTest` (4).
 
-`WorldAtlasTest` now covers country parsing, measured label area and the
-separate coastline layer (including its antimeridian copy). `LabelLayoutTest`
-covers collision rejection, safe-area reservations, viewport clamping and
+`FastDemoFlowTest` covers the complete local journey: Ada sends, the recipient
+view stays sealed while travelling, the duration is inside 90–150 seconds, the
+letter unseals after the computed arrival time, the sender and recipient see the
+same letter, and reset clears local demo data.
+
+`WorldAtlasTest` covers country parsing, measured label area and the separate
+coastline layer (including its antimeridian copy). `LabelLayoutTest` covers
+collision rejection, safe-area reservations, viewport clamping and
 deterministic side preference.
 
-The new `JourneyRouteTest.frameSampledProgressMovesTheMessengerSmoothlyAlongTheRoute`
-samples the wall clock across a full journey in 600 steps and asserts monotonic
-progress and short, continuous steps along the real polyline.
-
-APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
+APKs: `androidApp/build/outputs/apk/debug/androidApp-debug.apk` and
+`androidApp/build/outputs/apk/demo/androidApp-demo.apk`. The published demo APK
+is `apks/Mailventure-demo.apk` (SHA-256 `6b34edfb…e61fd8`).
 
 ---
 
@@ -307,6 +306,52 @@ labels:
   contest or KotlinConf references; the embedded demo player is still present.
   No app code, Supabase configuration or database contents changed.
 
+### Self-contained Fast Demo (`18c07e2`, APK `175fcf5`)
+
+The demo build no longer depends on a second Supabase project, a public key or
+any network connection.
+
+**Demo runtime**
+- `AppConfig.demo()` selects `LocalDemoLetterRepository` whenever
+  `DemoBackend.URL` / `ANON_KEY` are blank; production `AppConfig` is unchanged.
+- `DemoSession` holds the active Ada (`demo-ada` / `ada_demo`) or Sam
+  (`demo-sam` / `sam_demo`) role. Switching roles is a local state change.
+- `DemoStore` persists one shared letter list per platform (`SharedPreferences`,
+  `java.util.prefs`, `NSUserDefaults`) under a `-demo` namespace.
+- `LocalDemoLetterRepository` mirrors the production repository contract:
+  recipient content is `null` until `journey_end`, while route, map, timestamps
+  and diary remain visible.
+- `DemoJourney` maps route distance into a **90–150 second** window. Production
+  `JourneyMath` still clamps to 30 minutes – 30 days.
+- `MailventureRoot` refreshes the local journey once per second, so the sealed
+  letter unseals automatically without user action.
+- `DemoWelcomeScreen` offers **Continue as Ada · sender** / **Continue as Sam ·
+  recipient** and **Reset demo letters**. The banner provides a one-tap switch
+  between the two travellers.
+
+**Optional hosted path preserved**
+- If `DemoBackend` is explicitly configured, the demo uses the separate hosted
+  Supabase project exactly as before. `supabase/demo/0001_demo.sql` remains
+  outside `migrations/`, so it can never reach production.
+
+**Documentation and APK**
+- `README.md` now presents the Fast Demo as the judge path, with the production
+  walkthrough kept separate and honestly timed.
+- `docs/DEMO_SETUP.md` leads with the zero-setup local demo and keeps the hosted
+  project as an optional appendix.
+- `apks/Mailventure-demo.apk` was rebuilt from `18c07e2`; the production APK is
+  unchanged.
+
+**Verification**
+- Desktop and demo Kotlin compile gates pass; `:shared:desktopTest` reports 62
+  tests and `:shared:testAndroidHostTest` 63 tests, all green.
+- Android emulator run (`Medium_Phone_API_37.0`): Ada sent London → Paris, the
+  banner switched to Sam, Sam saw the traveller, map and diary with the words
+  sealed, the letter unsealed automatically after roughly 90 seconds, Ada's
+  outbox showed the delivered letter, and the letter survived a force-stop and
+  relaunch.
+- No Supabase configuration, migration or production data was changed.
+
 ### P1-M1 checkpoint
 
 P1-M1 is complete. The whole journey-upgrade changeset (map, routes, events,
@@ -376,15 +421,18 @@ applied to production.
 11. **`0002` does not allow REST** — must be updated before Phase 3.
 12. **Remote push** not implemented (out of scope for now).
 13. **iOS unverified** (no Xcode).
-14. **Demo backend blank** (Phase 2).
-15. Compiler deprecation warnings remain (non-blocking).
-16. **Smooth-motion screenshots** — the production account used for verification
+14. Compiler deprecation warnings remain (non-blocking).
+15. **Smooth-motion screenshots** — the production account used for verification
     has no in-flight letter, and journey durations must not be shortened. Motion
-    is therefore covered by the frame-sampling unit test plus code review; the
-    cached atlas was visually checked at route zoom, after zoom-out and at full
-    world. A fast demo journey will provide the visual motion proof in Phase 2.
+    is covered by the frame-sampling unit test and was visually exercised in the
+    Fast Demo; a dedicated high-frame-rate capture is optional.
+16. **Hosted demo backend blank** — intentional. The local Fast Demo is the
+    default judge path; the hosted path is optional for two-device demos.
 
 Resolved / not bugs:
+- The Fast Demo now provides a real 90–150-second sealed-to-unsealed journey on
+  one device without a backend or key.
+- The judge path no longer depends on the optional hosted demo project.
 - Countries, borders, coastlines and labels are now readable at route, medium
   and world zoom; labels are collision-aware and never clipped by the viewport.
 - An idle or delivered map no longer redraws every frame (the pulse is gated on
@@ -398,12 +446,18 @@ Resolved / not bugs:
 
 ## 6. Exact next action
 
-1. **Push the 4 local Phase 1 commits to `origin/main`** (`git push origin main` once signed into GitHub).
-2. **Start Phase 2 — Prepare the demonstration** (`P2-D1`..`P2-D7` in `PLAN.md`):
-   - Create the separate free demo Supabase project and fill `DemoBackend.URL` / `ANON_KEY` (never touch production).
-   - Apply `0001_init.sql` + `0002_journey_events.sql` (now including `'REST'`) + `supabase/demo/0001_demo.sql` to the **demo** project only.
-   - Rehearse the two-device demo flow (Android + Desktop) and record the teacher's demonstration video.
-   - Do **not** run `0002_journey_events.sql` on production until Phase 3.
+1. **Keep the judge path green.** Re-run the quality gates before any release
+   and reinstall `apks/Mailventure-demo.apk` on a clean emulator.
+2. **Optional demonstration polish:** record a dry-run of the Fast Demo and
+   replace the README video if a new cut is produced. The existing 90-second
+   video is still accurate for the production journey.
+3. **Optional two-device hosted demo:** only if needed, create the disposable
+   Supabase project, fill `DemoBackend.URL` / `ANON_KEY`, apply
+   `0001_init.sql` + `0002_journey_events.sql` + `supabase/demo/0001_demo.sql`
+   to that project, and rehearse Android + Desktop.
+4. **Phase 3:** update `0002_journey_events.sql` for `REST` if needed, apply it
+   to **production**, verify the table, RPC and RLS, then finish release
+   hardening. Do this only after the demo is frozen.
 
 ---
 
@@ -419,10 +473,13 @@ git log --oneline -3
 Quality gates:
 
 ```bash
-./gradlew :shared:desktopTest
-./gradlew :androidApp:assembleDebug
-./gradlew :shared:compileKotlinIosSimulatorArm64
-./gradlew :desktopApp:compileKotlin :desktopApp:compileDemoKotlin
+./gradlew :shared:desktopTest \
+  :shared:testAndroidHostTest \
+  :shared:compileKotlinIosSimulatorArm64 \
+  :androidApp:assembleDebug \
+  :androidApp:assembleDemo \
+  :desktopApp:compileKotlin \
+  :desktopApp:compileDemoKotlin
 ```
 
 Android install/run (emulator; `adb` may live outside `PATH`):
@@ -453,7 +510,12 @@ export ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 | Event wire types | `model/JourneyEvent.kt`, `data/remote/Dto.kt` |
 | Production schema | `supabase/migrations/0001_init.sql` |
 | Events schema (pending) | `supabase/migrations/0002_journey_events.sql` |
-| Demo fast journey | `supabase/demo/0001_demo.sql` |
+| Fast Demo repository | `demo/LocalDemoLetterRepository.kt` |
+| Demo identity / mode | `demo/DemoMode.kt`, `demo/DemoSession.kt` |
+| Demo persistence | `demo/DemoStore.kt` + platform actuals |
+| Demo welcome screen | `ui/demo/DemoWelcomeScreen.kt` |
+| Demo tests | `commonTest/.../FastDemoFlowTest.kt` |
+| Optional hosted demo SQL | `supabase/demo/0001_demo.sql` |
 
 ### Regeneration
 ```bash
@@ -478,3 +540,4 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (7) | **P1-N complete** (`94e6b19`, local): letter-centric notification headlines (`formatUpdateHeadline`), first-run 24h unread badge window (`countUnreadUpdates`) + unit tests, day grouping, relative timestamps, and "all caught up" footer; 57 tests pass |
 | 2026-12-06 (8) | **P1-D, P1-U, P1-V1 complete** (local): redesigned Journey Diary with `MvIcon` event badges, `Day N` grouping headers, `sortedDiaryEvents()` (`eventAt` then `sequence`) + test, `Up next` teaser and completion footer; added Compose Step 2 route preview (distance, stops, duration) + Step 3 Distance row; added automatic unseal on arrival + celebrated `Arrived · Seal broken` card; 58 tests pass, Android visually verified on `Medium_Phone_API_37.0`, Desktop compiles green |
 | 2026-12-07 | **README demo video** (`f0bbe72`): embedded the 90-second 1080p demo with GitHub's native user-attachments player directly under the introduction; kept `demo.mp4` and linked it; verified the public unauthenticated README, anonymous media range requests and real browser playback |
+| 2026-12-07 | **Self-contained Fast Demo** (`18c07e2`, APK `175fcf5`): Ada/Sam roles over a local namespaced store, sealed recipient content, 90–150-second distance-based journeys, one-tap banner switching, welcome screen with reset, optional hosted path preserved; README and DEMO_SETUP rewritten; 62 desktop / 63 Android-host tests pass; full flow verified on the emulator including sealed travel, auto-unseal and restart persistence |

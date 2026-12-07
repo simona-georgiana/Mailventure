@@ -169,23 +169,25 @@ Acceptance criteria:
 
 Only start when Phase 1 acceptance criteria are met.
 
-- P2-D1 Create the separate free demo Supabase project and fill
-  `DemoBackend.URL` / `ANON_KEY`.
-- P2-D2 Apply `0001_init.sql` + `0002_journey_events.sql` (with REST) + the demo
-  SQL to the **demo** project only.
-- P2-D3 Rehearse the full demo flow: sign in as Ada, write a letter to Sam,
-  choose a route, watch the fast journey, switch devices, receive updates, open
-  the letter.
-- P2-D4 Decide the demo route/transport for the most attractive map and event
-  set.
-- P2-D5 Test the one-tap demo sign-in on Android and Desktop.
-- P2-D6 Record a dry-run video and fix anything that looks unpolished. Embed the
-  final cut in the README with GitHub's native video attachment flow (see
-  `f0bbe72`); keep the repository MP4 as the source copy.
-- P2-D7 Fallback plan: if the second project is unavailable, use the production
-  app with a pre-arranged test letter and explain the real-time model.
+- P2-D1 ✅ **Superseded:** the default Fast Demo needs no Supabase project at
+  all. `AppConfig.demo()` uses the on-device `LocalDemoLetterRepository` while
+  `DemoBackend` is blank. The hosted project remains optional.
+- P2-D2 ✅ **Not needed for local demo.** The optional hosted path still uses the
+  demo SQL outside `migrations/`.
+- P2-D3 ✅ Rehearsed and verified on Android: Ada writes to Sam, the letter
+  travels sealed for 90–150 seconds, unseals on arrival, and both roles see the
+  same journey.
+- P2-D4 ✅ London → Paris by train was used for the verified emulator run.
+- P2-D5 ✅ The welcome screen offers **Continue as Ada** / **Continue as Sam**;
+  the banner switches travellers in one tap on Android and Desktop.
+- P2-D6 ⏸️ The existing 90-second production video remains accurate. A new Fast
+  Demo cut is optional.
+- P2-D7 ✅ The local demo is the fallback and the primary path; no second
+  project is required.
 
 Phase 2 does **not** modify production data or durations.
+
+**Status:** 🟢 Complete for the judge path (`18c07e2`, APK `175fcf5`).
 
 ---
 
@@ -225,7 +227,7 @@ Only after Phase 1 and Phase 2.
 | Auto-unseal on arrival | ✅ Done (auto-refresh + celebrated arrival card) |
 | Remote push notifications | ⛔ Out of scope for now |
 | Offline write queue | ⛔ Out of scope for now |
-| Fast demo project | ⏸️ Phase 2 |
+| Fast demo | ✅ Self-contained on-device Ada/Sam flow; hosted project optional |
 | Server diary in production | ⏸️ Phase 3 |
 
 ---
@@ -245,8 +247,9 @@ Only after Phase 1 and Phase 2.
 - Events are deterministic from the letter id + route + settings.
 - Natural Earth **1:50m** countries + coastline data is public domain; the
   compact generated atlas is checked in and parsed once at startup.
-- Demo isolation: separate free project, separate Android app id, separate
-  Desktop entry point, demo SQL outside `migrations/`.
+- Demo isolation: local namespaced store by default, separate Android app id,
+  separate Desktop entry point; the optional hosted path uses a separate free
+  project and demo SQL outside `migrations/`.
 
 ### Constraints
 - Do not change production journey durations for the video.
