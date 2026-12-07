@@ -5,8 +5,8 @@ You write a letter, choose a route, a transport and a messenger, and then follow
 the journey on a hand-drawn world map. A letter is not a chat message: it has a
 fixed route and arrives when its journey is complete.
 
-The project is built for the **Kotlin Multiplatform Contest 2026** and prepared
-for the **KotlinConf 2026** jury. It runs on **Android**, **iOS** and
+The project is built for the **Kotlin Multiplatform Contest 2027** and prepared
+for the **KotlinConf 2027** jury. It runs on **Android**, **iOS** and
 **Desktop** from one shared Compose Multiplatform codebase.
 
 ## Demo
@@ -485,11 +485,11 @@ zero-cost build.
 
 ## Contest
 
-Mailventure is an entry for the **Kotlin Multiplatform Contest 2026**
-(September 16 – December 7, 2026) and is prepared for the **KotlinConf 2026**
-jury. The contest asks for a Kotlin Multiplatform project that runs on at least
-two platforms, a public GitHub repository with an MIT, Apache 2.0 or BSD
-3-clause licence, a comprehensive README and a 300-word essay.
+Mailventure is an entry for the **Kotlin Multiplatform Contest 2027** and is
+prepared for the **KotlinConf 2027** jury. The contest asks for a Kotlin
+Multiplatform project that runs on at least two platforms, a public GitHub
+repository with an MIT, Apache 2.0 or BSD 3-clause licence, a comprehensive
+README and a 300-word essay.
 
 - **Two verified platforms:** Android and Desktop. iOS is a third configured
   target, pending an Xcode build.

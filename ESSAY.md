@@ -1,4 +1,4 @@
-# Mailventure — Kotlin Multiplatform Contest Essay
+# Mailventure — Kotlin Multiplatform Contest 2027 Essay
 
 > **Draft for submission.** Replace the three bracketed paragraphs with your own
 > background. Keep the finished essay at roughly 300 words (the bracketed text
