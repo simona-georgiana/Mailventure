@@ -1,8 +1,8 @@
 # Mailventure — Progress Log
 
-> **Snapshot:** 2026-12-06 (Phase 1 app polish complete & pushed: P1-M, P1-E, P1-N, P1-D, P1-U, P1-V1)
+> **Snapshot:** 2026-12-07 (Phase 1 complete; public README now plays the demo video)
 > **Branch:** `main`
-> **Last code/docs commit:** `eef1d5c` (following `d6c287e` P1-M, `fa98ed9` P1-E, `94e6b19` P1-N).
+> **Last code/docs commit:** `f0bbe72` (README demo player; Phase 1 checkpoints follow `eef1d5c`, `d6c287e`, `fa98ed9`, `94e6b19`).
 > **Remote:** `origin/main` is synced and ready for Phase 2.
 > **Contest deadline:** 2026-12-07, 23:59 CET
 > **Demo priority:** finish and polish the app first; do **not** run the pending
@@ -250,6 +250,21 @@ labels:
   over 5 s. Desktop visual check of the new atlas is still pending; all Desktop
   and iOS compile gates pass.
 
+### Public README demo video (`f0bbe72`)
+
+- `demo.mp4` stays in the repository unchanged (1920×1080, 90.8 s, 7.4 MB,
+  SHA-256 `898ea60f…efe757`).
+- GitHub does not render a repository MP4 inline: `<video>` tags are stripped
+  from Markdown and `![](demo.mp4)` becomes a broken image. The same file was
+  uploaded through GitHub CLI's native media attachment flow, so GitHub hosts
+  it and renders a native `<video controls>` player.
+- The new `Demo` section sits directly under the introduction, with a one-line
+  description, the GitHub-hosted player, and a link to the repository copy.
+- Verified publicly: the unauthenticated README contains exactly one `<video>`;
+  an anonymous range request to the player source returns `206 video/mp4`; and
+  browser playback advanced past 30 s with no console errors. The uploaded
+  asset's SHA-256 matches `demo.mp4`.
+
 ### P1-M1 checkpoint
 
 P1-M1 is complete. The whole journey-upgrade changeset (map, routes, events,
@@ -420,3 +435,4 @@ python3 tools/build_journey_places.py <places.geojson> <countries.geojson>
 | 2026-12-06 (6) | **P1-E complete** (`fa98ed9`, local): added `JourneyEventType.REST`, rest-break and long-haul weather coverage guarantees, place-aware weather narratives, updated `0002_journey_events.sql` (unapplied), and added unit tests; 55 tests pass |
 | 2026-12-06 (7) | **P1-N complete** (`94e6b19`, local): letter-centric notification headlines (`formatUpdateHeadline`), first-run 24h unread badge window (`countUnreadUpdates`) + unit tests, day grouping, relative timestamps, and "all caught up" footer; 57 tests pass |
 | 2026-12-06 (8) | **P1-D, P1-U, P1-V1 complete** (local): redesigned Journey Diary with `MvIcon` event badges, `Day N` grouping headers, `sortedDiaryEvents()` (`eventAt` then `sequence`) + test, `Up next` teaser and completion footer; added Compose Step 2 route preview (distance, stops, duration) + Step 3 Distance row; added automatic unseal on arrival + celebrated `Arrived · Seal broken` card; 58 tests pass, Android visually verified on `Medium_Phone_API_37.0`, Desktop compiles green |
+| 2026-12-07 | **README demo video** (`f0bbe72`): embedded the 90-second 1080p demo with GitHub's native user-attachments player directly under the introduction; kept `demo.mp4` and linked it; verified the public unauthenticated README, anonymous media range requests and real browser playback |

@@ -179,7 +179,9 @@ Only start when Phase 1 acceptance criteria are met.
 - P2-D4 Decide the demo route/transport for the most attractive map and event
   set.
 - P2-D5 Test the one-tap demo sign-in on Android and Desktop.
-- P2-D6 Record a dry-run video and fix anything that looks unpolished.
+- P2-D6 Record a dry-run video and fix anything that looks unpolished. Embed the
+  final cut in the README with GitHub's native video attachment flow (see
+  `f0bbe72`); keep the repository MP4 as the source copy.
 - P2-D7 Fallback plan: if the second project is unavailable, use the production
   app with a pre-arranged test letter and explain the real-time model.
 
